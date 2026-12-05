@@ -220,7 +220,11 @@ export default function Home() {
               key={member.name}
               className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4"
             >
-              <div className="text-sm font-semibold text-slate-900">
+              <div className="flex items-center gap-3 text-sm font-semibold text-slate-900">
+                {member.photo && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={member.photo} alt={member.name} width={40} height={40} className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-slate-200" />
+                )}
                 {member.name}
               </div>
               <div className="text-xs uppercase tracking-[0.16em] text-slate-700">
