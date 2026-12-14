@@ -11,9 +11,18 @@ import {
 import Loader from "@/components/Loader";
 import PosterNotification from "@/components/PosterNotification";
 import RevisionBadge, { fileUrl } from "@/components/RevisionBadge";
-import { PROOF_FIELD_LABELS, PROOF_FIELDS, ProofRound, ProofStatusBadge, latestProof } from "@/components/Proofreading";
+import {
+  BodyPortal,
+  ProofStatusBadge,
+  ProofSummary,
+  TrackedChanges,
+  buildMergedHtml,
+  changeCount,
+  computeChanges,
+  latestProof,
+} from "@/components/Proofreading";
 
-const emptyProofItem = () => ({ field: "title", requestedBy: "editor", instruction: "" });
+const emptyProofItem = () => ({ requestedBy: "editor", instruction: "" });
 
 export default function AdminPage() {
   const [articles, setArticles] = useState([]);
@@ -601,10 +610,12 @@ export default function AdminPage() {
   const [sendBackModalOpen, setSendBackModalOpen] = useState(false);
   const [sendBackMessage, setSendBackMessage] = useState("");
 
-  // Final proofreading (admin sends points; the author may change only those parts)
+  // Final proofreading on the full paper: send (Word file -> HTML), then review tracked changes
   const [proofModalOpen, setProofModalOpen] = useState(false);
   const [proofArticle, setProofArticle] = useState(null);
-  const [proofItems, setProofItems] = useState([emptyProofItem()]);
+  const [proofSourceHtml, setProofSourceHtml] = useState(null); // merged paper for another round
+  const [proofReview, setProofReview] = useState(null); // { article, proof, segments, decisions }
+  const [proofItems, setProofItems] = useState([]);
   const [proofMessage, setProofMessage] = useState("");
   const [proofDueDate, setProofDueDate] = useState("");
   const [proofFile, setProofFile] = useState(null);
@@ -647,9 +658,13 @@ export default function AdminPage() {
     }
   }
 
-  const openProofModal = (article) => {
+  const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
+
+  // sourceHtml is set for another round (the merged paper); otherwise a Word file is required
+  const openProofModal = (article, sourceHtml = null) => {
     setProofArticle(article);
-    setProofItems([emptyProofItem()]);
+    setProofSourceHtml(sourceHtml);
+    setProofItems([]);
     setProofMessage("");
     setProofDueDate("");
     setProofFile(null);
@@ -659,36 +674,49 @@ export default function AdminPage() {
   const updateProofItem = (idx, key, value) =>
     setProofItems((items) => items.map((item, i) => (i === idx ? { ...item, [key]: value } : item)));
 
+  const refreshAfterProof = (updated) => {
+    if (currentArticle?._id === updated._id) {
+      setCurrentArticle(updated);
+      setStatusUpdate(updated.status);
+    }
+    fetchArticles();
+  };
+
   const handleSendProof = async () => {
-    const items = proofItems.map((i) => ({ ...i, instruction: i.instruction.trim() }));
-    if (items.length === 0 || items.some((i) => !i.instruction)) {
-      setToast({ message: "Every point needs an instruction for the author", type: "error" });
+    if (!proofSourceHtml && !proofFile) {
+      setToast({ message: "Please choose the final paper (Word .docx file)", type: "error" });
       return;
     }
+    const items = proofItems
+      .map((i) => ({ ...i, instruction: i.instruction.trim() }))
+      .filter((i) => i.instruction);
     const formData = new FormData();
     formData.append("items", JSON.stringify(items));
     formData.append("message", proofMessage);
     if (proofDueDate) formData.append("dueDate", proofDueDate);
-    if (proofFile) formData.append("proofFile", proofFile);
+    if (proofSourceHtml) formData.append("sourceHtml", proofSourceHtml);
+    else formData.append("sourceFile", proofFile);
 
     setActionLoading(true);
     try {
-      const token = localStorage.getItem("token");
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/articles/${proofArticle._id}/proof`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: authHeader(),
         body: formData,
         credentials: "include",
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || "Failed to send the proof");
-      setToast({ message: "Proof sent to the author", type: "success" });
+      const skipped = data.conversion?.skippedImages || 0;
+      setToast({
+        message: skipped
+          ? `Proof sent. Note: ${skipped} image(s) in the Word file are in a format browsers cannot show (e.g. EMF); ask the author to check figures.`
+          : "Proof sent to the author",
+        type: skipped ? "error" : "success",
+      });
       setProofModalOpen(false);
-      if (currentArticle?._id === data._id) {
-        setCurrentArticle(data);
-        setStatusUpdate(data.status);
-      }
-      fetchArticles();
+      setProofReview(null);
+      refreshAfterProof(data.article);
     } catch (err) {
       setToast({ message: err.message, type: "error" });
     } finally {
@@ -696,29 +724,96 @@ export default function AdminPage() {
     }
   };
 
-  // action: "approve" (back to Accepted, ready to publish) or "cancel"
-  const handleProofDecision = async (article, action) => {
-    const question = action === "approve"
-      ? "Approve the author's proof corrections? The paper goes back to Accepted and can be published."
-      : "Cancel this proofreading round? The paper goes back to Accepted. Corrections the author already returned stay in the paper.";
-    if (!confirm(question)) return;
-
+  // Opens the tracked-changes review of a returned proof (lists do not carry the paper HTML)
+  const openProofReview = async (article) => {
     setActionLoading(true);
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/articles/${article._id}/proof/${action}`, {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/articles/${article._id}`, { headers: authHeader() });
+      const full = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(full.message || "Failed to load the proof");
+      const proof = latestProof(full);
+      if (!proof || proof.status !== "returned") throw new Error("This proof has not been returned by the author yet");
+      setProofReview({ article: full, proof, segments: computeChanges(proof.sourceHtml, proof.authorHtml), decisions: {} });
+    } catch (err) {
+      setToast({ message: err.message, type: "error" });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const decideChange = (id, value) =>
+    setProofReview((r) => ({ ...r, error: "", decisions: { ...r.decisions, [id]: value } }));
+
+  const decideAllRemaining = (value) =>
+    setProofReview((r) => {
+      const decisions = { ...r.decisions };
+      r.segments.forEach((s) => { if (s.type === "change" && !decisions[s.id]) decisions[s.id] = value; });
+      return { ...r, error: "", decisions };
+    });
+
+  const reviewCounts = (review) => {
+    const total = changeCount(review.segments);
+    const values = Object.values(review.decisions);
+    const accepted = values.filter((v) => v === "accept").length;
+    const rejected = values.filter((v) => v === "reject").length;
+    return { total, accepted, rejected, undecided: total - accepted - rejected };
+  };
+
+  const approveProof = async () => {
+    const counts = reviewCounts(proofReview);
+    if (counts.undecided) {
+      setProofReview((r) => ({ ...r, error: `Accept or reject every change first (${counts.undecided} left)` }));
+      return;
+    }
+    if (!confirm(`Approve the final paper (${counts.accepted} change(s) accepted, ${counts.rejected} rejected)? It becomes the full text shown on the article page, and the paper goes back to Accepted, ready to publish.`)) return;
+
+    const formData = new FormData();
+    formData.append("finalHtml", buildMergedHtml(proofReview.segments, proofReview.decisions));
+    formData.append("acceptedChanges", String(counts.accepted));
+    formData.append("rejectedChanges", String(counts.rejected));
+    setActionLoading(true);
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/articles/${proofReview.article._id}/proof/approve`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: authHeader(),
+        body: formData,
         credentials: "include",
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || "Failed to update proofreading");
-      setToast({ message: action === "approve" ? "Proof approved: paper is ready to publish" : "Proofreading cancelled", type: "success" });
-      if (currentArticle?._id === data._id) {
-        setCurrentArticle(data);
-        setStatusUpdate(data.status);
-      }
-      fetchArticles();
+      if (!res.ok) throw new Error(data.message || "Failed to approve the proof");
+      setToast({ message: "Proof approved: the paper is ready to publish", type: "success" });
+      setProofReview(null);
+      refreshAfterProof(data);
+    } catch (err) {
+      setToast({ message: err.message, type: "error" });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const sendAnotherRound = () => {
+    const counts = reviewCounts(proofReview);
+    if (counts.undecided) {
+      setProofReview((r) => ({ ...r, error: `Accept or reject every change first (${counts.undecided} left)` }));
+      return;
+    }
+    openProofModal(proofReview.article, buildMergedHtml(proofReview.segments, proofReview.decisions));
+  };
+
+  const cancelProof = async (article) => {
+    if (!confirm("Cancel proofreading? The paper goes back to Accepted and the author's changes in this round are not used.")) return;
+    setActionLoading(true);
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/articles/${article._id}/proof/cancel`, {
+        method: "POST",
+        headers: authHeader(),
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || "Failed to cancel proofreading");
+      setToast({ message: "Proofreading cancelled", type: "success" });
+      setProofReview(null);
+      refreshAfterProof(data);
     } catch (err) {
       setToast({ message: err.message, type: "error" });
     } finally {
@@ -1165,7 +1260,7 @@ export default function AdminPage() {
   return (
     <div className="space-y-8">
       <PosterNotification />
-      {actionLoading && <Loader overlay={true} />}
+      {actionLoading && <BodyPortal><Loader overlay={true} /></BodyPortal>}
       <input
         type="file"
         ref={fileInputRef}
@@ -1569,7 +1664,7 @@ export default function AdminPage() {
                               <ActionButton label="Send for proofreading" onClick={() => openProofModal(submission)} />
                           )}
                           {submission.status === 'proofreading' && latestProof(submission)?.status === 'returned' && (
-                              <ActionButton label="Review proof corrections" onClick={() => openReviewModal(submission)} />
+                              <ActionButton label="Review proof changes" onClick={() => openProofReview(submission)} />
                           )}
                           <ActionButton label={submission.doi ? "Edit DOI" : "Assign DOI"} onClick={() => handleGenerateDOI(submission._id, submission.doi)} />
                           {submission.status === 'published' && (
@@ -1889,7 +1984,9 @@ export default function AdminPage() {
 
       {/* Toast Notification */}
       {toast && (
-          <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
+          <BodyPortal>
+              <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
+          </BodyPortal>
       )}
 
       {/* Send Notification Modal */}
@@ -2078,41 +2175,65 @@ export default function AdminPage() {
       {/* Send Back To Author Modal */}
       {/* Send for Proofreading Modal */}
       {proofModalOpen && proofArticle && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
+          <BodyPortal>
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
               <div className="w-full max-w-2xl rounded-2xl bg-white p-6 max-h-[90vh] overflow-y-auto">
                   <h2 className="text-xl font-bold text-slate-900">
-                      {proofArticle.proofs?.length ? `Send proof round ${proofArticle.proofs.length + 1}` : "Send for final proofreading"}
+                      {proofSourceHtml ? `Send proof round ${(proofArticle.proofs?.length || 0) + 1}` : "Send for final proofreading"}
                   </h2>
                   <p className="mt-1 text-sm text-slate-600">
                       {proofArticle.manuscriptId} · {proofArticle.title}
                   </p>
-                  <p className="mt-3 rounded-lg bg-teal-50 p-3 text-xs text-teal-900">
-                      List each correction the editor or reviewers want. Each point names one part of the paper; the author
-                      can change <strong>only</strong> the parts named here and must reply to every point.
-                      Use &quot;Other (reply only)&quot; for questions that need an answer but no change.
-                  </p>
 
-                  <div className="mt-4 space-y-3">
-                      {proofItems.map((item, idx) => (
-                          <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                              <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-sm font-semibold text-slate-700">Point {idx + 1}</span>
-                                  <select
-                                      value={item.field}
-                                      onChange={(e) => updateProofItem(idx, "field", e.target.value)}
-                                      className="rounded-md border border-slate-300 px-2 py-1 text-sm"
-                                  >
-                                      {PROOF_FIELDS.map((f) => <option key={f} value={f}>{PROOF_FIELD_LABELS[f]}</option>)}
-                                  </select>
-                                  <select
-                                      value={item.requestedBy}
-                                      onChange={(e) => updateProofItem(idx, "requestedBy", e.target.value)}
-                                      className="rounded-md border border-slate-300 px-2 py-1 text-sm"
-                                  >
-                                      <option value="editor">Requested by editor</option>
-                                      <option value="reviewer">Requested by reviewer</option>
-                                  </select>
-                                  {proofItems.length > 1 && (
+                  {proofSourceHtml ? (
+                      <p className="mt-4 rounded-lg bg-teal-50 p-3 text-sm text-teal-900">
+                          The paper with the changes you accepted will be sent back to the author for another round.
+                      </p>
+                  ) : (
+                      <div className="mt-4 rounded-lg border-2 border-dashed border-teal-300 bg-teal-50/50 p-4">
+                          <label className="block text-sm font-semibold text-slate-800">
+                              Final paper (Word .docx) <span className="text-red-500">*</span>
+                          </label>
+                          <p className="mt-1 text-xs text-slate-600">
+                              The file is converted to a web page (headings, tables, images) that the author edits online.
+                              Every change the author makes comes back to you as a tracked change.
+                          </p>
+                          <input
+                              type="file"
+                              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                              onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                              className="mt-3 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-600 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-teal-500"
+                          />
+                      </div>
+                  )}
+
+                  <div className="mt-5">
+                      <div className="flex items-center justify-between">
+                          <span className="text-sm font-semibold text-slate-800">Points for the author to check (optional)</span>
+                          {proofItems.length < 30 && (
+                              <button
+                                  type="button"
+                                  onClick={() => setProofItems((items) => [...items, emptyProofItem()])}
+                                  className="text-sm font-semibold text-teal-700 hover:underline"
+                              >
+                                  + Add point
+                              </button>
+                          )}
+                      </div>
+                      <p className="text-xs text-slate-500">Corrections requested by the editor or reviewers. The author must reply to each one.</p>
+                      <div className="mt-2 space-y-3">
+                          {proofItems.map((item, idx) => (
+                              <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-sm font-semibold text-slate-700">Point {idx + 1}</span>
+                                      <select
+                                          value={item.requestedBy}
+                                          onChange={(e) => updateProofItem(idx, "requestedBy", e.target.value)}
+                                          className="rounded-md border border-slate-300 px-2 py-1 text-sm"
+                                      >
+                                          <option value="editor">Requested by editor</option>
+                                          <option value="reviewer">Requested by reviewer</option>
+                                      </select>
                                       <button
                                           type="button"
                                           onClick={() => setProofItems((items) => items.filter((_, i) => i !== idx))}
@@ -2120,39 +2241,21 @@ export default function AdminPage() {
                                       >
                                           Remove
                                       </button>
-                                  )}
+                                  </div>
+                                  <textarea
+                                      rows={2}
+                                      value={item.instruction}
+                                      onChange={(e) => updateProofItem(idx, "instruction", e.target.value)}
+                                      maxLength={2000}
+                                      className="mt-2 block w-full rounded-lg border border-slate-300 p-2 text-sm"
+                                      placeholder="e.g. Check the units in Table 2"
+                                  />
                               </div>
-                              <textarea
-                                  rows={2}
-                                  value={item.instruction}
-                                  onChange={(e) => updateProofItem(idx, "instruction", e.target.value)}
-                                  maxLength={2000}
-                                  className="mt-2 block w-full rounded-lg border border-slate-300 p-2 text-sm"
-                                  placeholder="What should the author check or correct?"
-                              />
-                          </div>
-                      ))}
-                      {proofItems.length < 30 && (
-                          <button
-                              type="button"
-                              onClick={() => setProofItems((items) => [...items, emptyProofItem()])}
-                              className="text-sm font-semibold text-teal-700 hover:underline"
-                          >
-                              + Add point
-                          </button>
-                      )}
+                          ))}
+                      </div>
                   </div>
 
                   <div className="mt-4 grid gap-4 md:grid-cols-2">
-                      <label className="block text-sm font-medium text-slate-700">
-                          Proof file (optional)
-                          <input
-                              type="file"
-                              accept=".pdf,.doc,.docx"
-                              onChange={(e) => setProofFile(e.target.files?.[0] || null)}
-                              className="mt-1 block w-full text-xs text-slate-600"
-                          />
-                      </label>
                       <label className="block text-sm font-medium text-slate-700">
                           Reply by (optional)
                           <input
@@ -2192,7 +2295,71 @@ export default function AdminPage() {
                   </div>
               </div>
           </div>
+          </BodyPortal>
       )}
+
+      {/* Proof Review Modal: the author's changes as tracked changes */}
+      {proofReview && (() => {
+          const counts = reviewCounts(proofReview);
+          return (
+          <BodyPortal>
+          <div className="fixed inset-0 z-[60] flex items-stretch justify-center bg-black/80 p-2 md:p-6">
+              <div className="flex w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-5">
+                      <div>
+                          <h2 className="text-xl font-bold text-slate-900">Review proof round {proofReview.proof.number}</h2>
+                          <p className="text-sm text-slate-600">{proofReview.article.manuscriptId} · {proofReview.article.title}</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                              <span className="pd-del px-1">deleted</span> and <span className="pd-ins px-1">added</span> text is marked.
+                              Accept or reject each change, then approve or send another round.
+                          </p>
+                      </div>
+                      <button type="button" onClick={() => setProofReview(null)} className="text-slate-400 hover:text-slate-600" aria-label="Close">
+                          <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                      </button>
+                  </div>
+
+                  <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50 p-5">
+                      <ProofSummary proof={proofReview.proof} />
+                      <TrackedChanges segments={proofReview.segments} decisions={proofReview.decisions} onDecide={decideChange} />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 p-4">
+                      <span className="text-sm text-slate-700">
+                          {counts.total} change(s): <strong className="text-emerald-700">{counts.accepted} accepted</strong>,{" "}
+                          <strong className="text-red-700">{counts.rejected} rejected</strong>
+                          {counts.undecided > 0 && <>, <strong className="text-amber-700">{counts.undecided} to decide</strong></>}
+                      </span>
+                      {counts.undecided > 0 && (
+                          <>
+                              <button type="button" onClick={() => decideAllRemaining("accept")} className="rounded-full border border-emerald-300 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">
+                                  Accept all remaining
+                              </button>
+                              <button type="button" onClick={() => decideAllRemaining("reject")} className="rounded-full border border-red-300 px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50">
+                                  Reject all remaining
+                              </button>
+                          </>
+                      )}
+                      <div className="ml-auto flex flex-wrap gap-2">
+                          <button type="button" onClick={() => cancelProof(proofReview.article)} className="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                              Cancel proofreading
+                          </button>
+                          <button type="button" onClick={sendAnotherRound} className="rounded-full border border-teal-400 px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50">
+                              Send another round
+                          </button>
+                          <button type="button" onClick={approveProof} className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-500">
+                              Approve final paper
+                          </button>
+                      </div>
+                      {proofReview.error && (
+                          <p className="w-full text-right text-sm font-semibold text-red-600">{proofReview.error}</p>
+                      )}
+                  </div>
+              </div>
+          </div>
+          </BodyPortal>
+          );
+      })()}
 
       {sendBackModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
@@ -2347,34 +2514,25 @@ export default function AdminPage() {
                     <h3 className="font-semibold text-lg flex items-center gap-2">
                       Final Proofreading <ProofStatusBadge proof={latestProof(currentArticle)} />
                     </h3>
-                    {currentArticle.status === 'accepted' && (
-                      <button
-                        type="button"
-                        onClick={() => openProofModal(currentArticle)}
-                        className="rounded-full bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500"
-                      >
-                        Send for proofreading
-                      </button>
-                    )}
-                    {currentArticle.status === 'proofreading' && (
-                      <div className="flex flex-wrap gap-2">
-                        {latestProof(currentArticle)?.status === 'returned' && (
-                          <>
-                            <button type="button" onClick={() => handleProofDecision(currentArticle, 'approve')} className="rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
-                              Approve corrections
-                            </button>
-                            <button type="button" onClick={() => openProofModal(currentArticle)} className="rounded-full border border-teal-300 bg-white px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50">
-                              Send another round
-                            </button>
-                          </>
-                        )}
-                        <button type="button" onClick={() => handleProofDecision(currentArticle, 'cancel')} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                    <div className="flex flex-wrap gap-2">
+                      {currentArticle.status === 'accepted' && (
+                        <button type="button" onClick={() => openProofModal(currentArticle)} className="rounded-full bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500">
+                          {currentArticle.proofs?.length ? 'Send a new proof' : 'Send for proofreading'}
+                        </button>
+                      )}
+                      {currentArticle.status === 'proofreading' && latestProof(currentArticle)?.status === 'returned' && (
+                        <button type="button" onClick={() => openProofReview(currentArticle)} className="rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500">
+                          Review author&apos;s changes
+                        </button>
+                      )}
+                      {currentArticle.status === 'proofreading' && (
+                        <button type="button" onClick={() => cancelProof(currentArticle)} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                           Cancel proofreading
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                     {[...(currentArticle.proofs || [])].reverse().map((p) => (
-                      <ProofRound key={p.number} proof={p} />
+                      <ProofSummary key={p.number} proof={p} />
                     ))}
                   </div>
                 )}
@@ -2827,7 +2985,7 @@ function Toast({ message, type, onClose }) {
   }, [onClose]);
 
   return (
-    <div className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-lg px-4 py-3 text-white shadow-lg ${
+    <div className={`fixed bottom-4 right-4 z-[80] flex items-center gap-2 rounded-lg px-4 py-3 text-white shadow-lg ${
       type === 'error' ? 'bg-red-500' : 'bg-green-600'
     }`}>
       <span>{message}</span>

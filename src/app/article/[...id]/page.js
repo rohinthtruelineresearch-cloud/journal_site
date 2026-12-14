@@ -221,6 +221,19 @@ export default async function ArticlePage({ params }) {
                 </section>
               )}
               
+              {article.fullTextHtml && (
+                <section id="full-text">
+                  <h2 className="mb-4 text-sm font-bold uppercase tracking-widest text-slate-900">
+                    Full Text
+                  </h2>
+                  {/* Sanitized by the API when the proof was approved */}
+                  <div
+                    className="paper-html rounded-2xl border border-slate-200 bg-white p-6 md:p-8"
+                    dangerouslySetInnerHTML={{ __html: article.fullTextHtml }}
+                  />
+                </section>
+              )}
+
                <div className="mt-8 rounded-xl bg-blue-50 p-6 text-sm text-blue-900 border border-blue-100">
                    <strong>How to Cite:</strong>
                    <p className="mt-2 font-mono text-xs select-all bg-white p-3 rounded border border-blue-100">

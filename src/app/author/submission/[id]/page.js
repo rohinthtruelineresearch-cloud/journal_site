@@ -325,7 +325,7 @@ function SubmissionDetailsContent() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-teal-100 bg-teal-50 px-6 py-4">
               <p className="text-sm text-teal-900">
                 {article.status === "proofreading" && latestProof(article)?.status === "awaiting_author"
-                  ? "Your paper is ready for final proofreading. Please check the editor's points before it is published."
+                  ? "Your paper is ready for final proofreading. Please read the full paper and correct any errors before it is published."
                   : "Final proofreading for this paper."}
               </p>
               <Link
