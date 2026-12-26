@@ -7,7 +7,7 @@ import {
 
 export const metadata = {
   title: "Author Guidelines",
-  description: "Detailed submission standards, manuscript formatting, peer review process, and publication policies for authors submitting to JAEID.",
+  description: "Detailed submission standards, manuscript formatting, peer review process, and publication policies for authors submitting to JAIEID.",
 };
 
 export default function GuidelinesPage() {

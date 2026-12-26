@@ -1,6 +1,10 @@
+// Served at /sitemap.xml for https://www.jaieid.com. Rebuilt at most once an hour.
+export const revalidate = 3600;
+
 export default async function sitemap() {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com';
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.jaeid.trueline.dpdns.org';
+  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com').replace(/\/+$/, '');
+  // The live API keeps its original host name
+  const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'https://api.jaeid.trueline.dpdns.org').replace(/\/+$/, '');
 
   // Static routes
   const staticRoutes = [
@@ -14,7 +18,7 @@ export default async function sitemap() {
   ].map((route) => ({
     url: `${baseUrl}${route}`,
     lastModified: new Date(),
-    changeFrequency: 'monthly',
+    changeFrequency: route === '' || route === '/current-issue' ? 'weekly' : 'monthly',
     priority: route === '' ? 1 : 0.8,
   }));
 
@@ -22,7 +26,6 @@ export default async function sitemap() {
     // Fetch issues for dynamic sitemap generation
     const response = await fetch(`${apiUrl}/api/issues`, { 
       next: { revalidate: 3600 },
-      cache: 'no-store' 
     });
     
     if (!response.ok) {
@@ -44,7 +47,6 @@ export default async function sitemap() {
     // Fetch published articles for individual article URLs
     const articlesResponse = await fetch(`${apiUrl}/api/articles`, {
       next: { revalidate: 3600 },
-      cache: 'no-store'
     });
 
     let articleRoutes = [];

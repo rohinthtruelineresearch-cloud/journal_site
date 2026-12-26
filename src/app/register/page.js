@@ -10,7 +10,6 @@ export default function RegisterPage() {
     name: "",
     email: "",
     password: "",
-    role: "author", // Default role
   });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -203,27 +202,6 @@ export default function RegisterPage() {
               )}
             </div>
 
-            <div>
-              <label
-                htmlFor="role"
-                className="block text-sm font-medium text-black"
-              >
-                I am a...
-              </label>
-              <div className="mt-1">
-                <select
-                  id="role"
-                  name="role"
-                  value={formData.role}
-                  onChange={handleChange}
-                  className="block w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 sm:text-sm"
-                >
-                  <option value="author">Author</option>
-                  <option value="reviewer">Reviewer</option>
-
-                </select>
-              </div>
-            </div>
           </div>
 
           {error && (

@@ -126,7 +126,7 @@ export function SiteHeader() {
       <div className="flex items-center justify-between gap-4 px-6 py-4 md:px-10 lg:px-16">
         <Link href="/" className="group flex items-center gap-3">
           <div className="flex h-11 min-w-[44px] px-3 items-center justify-center rounded-xl border border-slate-900 bg-slate-900 text-white shadow-lg shadow-slate-900/20">
-            <span className="text-sm font-bold tracking-wide">JAEID</span>
+            <span className="text-sm font-bold tracking-wide">JAIEID</span>
           </div>
           <div className="leading-tight">
             <div className="text-sm font-semibold text-slate-900">

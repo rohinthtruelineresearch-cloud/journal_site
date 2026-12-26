@@ -54,10 +54,14 @@ export default function ReviewerPage() {
     }
   }, []);
 
+  // The API sends only this reviewer's own entry; `user` may be an id or a populated object
+  const findMyReview = (article) =>
+      article.reviewers?.find(r => user?._id && String(r.user?._id || r.user) === String(user._id));
+
   const filteredArticles = articles.filter(article => {
       if (filter === 'all') return true;
-      
-      const myReview = article.reviewers?.find(r => r.user?._id === user?._id || r.user === user?._id);
+
+      const myReview = findMyReview(article);
       const displayStatus = myReview?.status || 'invited';
 
       if (filter === 'invitations') return displayStatus === 'invited';
@@ -75,12 +79,11 @@ export default function ReviewerPage() {
 
   const openReviewModal = (article) => {
       setSelectedArticle(article);
-      // Find my specific review
-      const myReview = article.reviewers?.find(r => r.user === user?._id);
-      
+      const myReview = findMyReview(article);
+
       setReviewComments(myReview?.comments || "");
-      // Default to current status if applicable, else revision_required
-      setReviewDecision(myReview?.status || 'revision_required');
+      // Start from the recommendation already given, if any
+      setReviewDecision(myReview?.decision || 'revision_required');
       setReviewModalOpen(true);
   };
 
@@ -128,7 +131,8 @@ export default function ReviewerPage() {
   };
 
   const handleRespondInvitation = async (articleId, response) => {
-      setLoading(true);
+      // Overlay while responding; the dashboard stays mounted
+      setSubmittingReview(true);
       try {
           const token = localStorage.getItem("token");
           const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/articles/${articleId}/respond-invitation`, {
@@ -159,7 +163,7 @@ export default function ReviewerPage() {
           console.error("Error responding to invitation:", err);
           alert(`Network/Server Error: ${err.message}`);
       } finally {
-          setLoading(false);
+          setSubmittingReview(false);
       }
   };
 
@@ -210,7 +214,7 @@ export default function ReviewerPage() {
                          // We can rely on the fact that the backend filters for us. 
                          // But for display, we want to show OUR status.
                          
-                         const myReview = article.reviewers?.find(r => r.user === user?._id);
+                         const myReview = findMyReview(article);
                          const displayStatus = myReview?.status || 'invited';
 
                          return (
@@ -273,16 +277,7 @@ export default function ReviewerPage() {
                                          <span className="text-xs text-red-500 font-semibold italic">Invitation Declined</span>
                                      ) : (
                                          <>
-                                            {article.coverLetterUrl && (
-                                                <a 
-                                                href={fileUrl(article.coverLetterUrl)}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
-                                                >
-                                                    View CV/Cover Letter
-                                                </a>
-                                            )}
+                                            {/* Double-blind review: the cover letter names the authors, so reviewers never see it */}
                                             {article.manuscriptUrl && (
                                                 <a 
                                                 href={fileUrl(article.manuscriptUrl)}

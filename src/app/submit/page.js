@@ -4,6 +4,30 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import Loader from "@/components/Loader";
+import InstitutionCombobox from "@/components/InstitutionCombobox";
+
+// Same limits as the API (POST /api/articles and /api/merge-preview)
+const MAX_FILE_MB = 15;
+const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
+const DOCUMENT_EXTENSIONS = [".pdf", ".doc", ".docx"];
+const PHONE_MIN_DIGITS = 7;
+const PHONE_MAX_DIGITS = 15;
+const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[a-zA-Z]{2,}$/;
+
+const isValidEmail = (email) => EMAIL_RE.test(String(email || "").trim());
+const normEmail = (email) => String(email || "").trim().toLowerCase();
+const normName = (name) => String(name || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const digitsOnly = (value) => String(value || "").replace(/\D/g, "");
+const hasDocumentExtension = (name) => DOCUMENT_EXTENSIONS.some((ext) => String(name || "").toLowerCase().endsWith(ext));
+const firstDuplicate = (values) => {
+  const seen = new Set();
+  for (const v of values) {
+    if (!v) continue;
+    if (seen.has(v)) return v;
+    seen.add(v);
+  }
+  return null;
+};
 
 const PAPER_TYPES = [
   { id: "regular", label: "Regular Full Paper Submission", description: "" },
@@ -102,49 +126,88 @@ export default function SubmitPage() {
 
   const wordCount = (text) => text.trim().split(/\s+/).filter(Boolean).length;
 
-  const validateStep = (step) => {
+  // Returns an error message for a step, or "" when the step is complete.
+  // The API repeats these checks (see journal_site_server/utils/submissionValidation.js).
+  const stepError = (step) => {
     switch (step) {
       case 1:
-        if (!title.trim()) { toast.error("Please enter a title"); return false; }
-        if (!abstract.trim()) { toast.error("Please enter an abstract"); return false; }
-        if (wordCount(title) > 25) { toast.error("Title should not exceed 25 words"); return false; }
-        return true;
-      case 2:
+        if (!title.trim()) return "Please enter a title";
+        if (wordCount(title) > 25) return "Title should not exceed 25 words";
+        if (!abstract.trim()) return "Please enter an abstract";
+        return "";
+      case 2: {
         const mainDoc = files.find(f => f.designation === "Main Document (PDF)" || f.designation === "Main Document (Word)");
-        if (!mainDoc) { toast.error("Please upload the main document (PDF or Word)"); return false; }
-        return true;
+        if (!mainDoc) return "Please upload the main document (PDF or Word) and choose its designation";
+        const tooBig = files.find(f => f.file && f.file.size > MAX_FILE_BYTES);
+        if (tooBig) return `"${tooBig.name}" is larger than ${MAX_FILE_MB} MB`;
+        const wrongType = files.find(f => !hasDocumentExtension(f.name));
+        if (wrongType) return `"${wrongType.name}" is not a PDF, DOC or DOCX file`;
+        return "";
+      }
       case 3:
-        if (keywords.length < 2) { toast.error("Please add at least 2 keywords"); return false; }
-        return true;
-      case 4:
-        if (authors.length === 0) { toast.error("Please add at least one author"); return false; }
-        const invalidAuthor = authors.find(a => !a.firstName || !a.lastName || !a.email || !a.institution);
-        if (invalidAuthor) { toast.error("Please complete all required author fields"); return false; }
-        return true;
-      case 5:
-        if (suggestedReviewers.length < 2) { 
-          toast.error("Please suggest at least 2 reviewers"); 
-          return false; 
+        if (keywords.length < 2) return "Please add at least 2 keywords";
+        return "";
+      case 4: {
+        if (authors.length === 0) return "Please add at least one author";
+        for (const [i, a] of authors.entries()) {
+          if (!a.firstName.trim() || !a.lastName.trim() || !a.email.trim() || !a.institution.trim()) {
+            return `Please complete all required fields for Author ${i + 1}`;
+          }
+          if (!isValidEmail(a.email)) return `Author ${i + 1}: please enter a valid email`;
         }
-        const invalidReviewer = suggestedReviewers.find(r => 
-          !r.name || !r.email || !r.phone || !r.designation || 
-          !r.department || !r.college || !r.university || !r.expertise || !r.country
-        );
-        if (invalidReviewer) { 
-          toast.error("Please complete all details for suggested reviewers"); 
-          return false; 
+        if (firstDuplicate(authors.map(a => normEmail(a.email)))) return "Two authors have the same email address";
+        return "";
+      }
+      case 5: {
+        if (suggestedReviewers.length < 2) return "Please suggest at least 2 reviewers";
+        const authorEmails = new Set(authors.map(a => normEmail(a.email)).filter(Boolean));
+        for (const [i, r] of suggestedReviewers.entries()) {
+          const n = `Suggested reviewer ${i + 1}`;
+          if (!r.name.trim() || !r.designation.trim() || !r.department.trim() || !r.expertise.trim() || !r.country.trim() || !r.email.trim() || !r.phone) {
+            return `${n}: please complete all required details`;
+          }
+          // Either a university or an affiliation/institution is enough
+          if (!r.university.trim() && !r.institution.trim()) return `${n}: enter a university or an affiliation/institution`;
+          if (!isValidEmail(r.email)) return `${n}: please enter a valid email`;
+          const digits = digitsOnly(r.phone);
+          if (digits.length < PHONE_MIN_DIGITS || digits.length > PHONE_MAX_DIGITS) {
+            return `${n}: phone number must be ${PHONE_MIN_DIGITS}-${PHONE_MAX_DIGITS} digits`;
+          }
+          if (authorEmails.has(normEmail(r.email))) return `${n}: an author of this paper cannot be a suggested reviewer`;
         }
-        return true;
+        if (firstDuplicate(suggestedReviewers.map(r => normName(r.name)))) return "Two suggested reviewers have the same name. Please suggest different people.";
+        if (firstDuplicate(suggestedReviewers.map(r => normEmail(r.email)))) return "Two suggested reviewers have the same email address";
+        if (firstDuplicate(suggestedReviewers.map(r => digitsOnly(r.phone)))) return "Two suggested reviewers have the same phone number";
+
+        const opposed = opposedReviewers.filter(r => r.name.trim() || r.email.trim() || r.institution.trim());
+        for (const [i, r] of opposed.entries()) {
+          if (!r.name.trim()) return `Opposed reviewer ${i + 1}: please enter a name (or remove the row)`;
+          if (r.email.trim() && !isValidEmail(r.email)) return `Opposed reviewer ${i + 1}: please enter a valid email`;
+        }
+        const opposedEmails = new Set(opposed.map(r => normEmail(r.email)).filter(Boolean));
+        const opposedNames = new Set(opposed.map(r => normName(r.name)).filter(Boolean));
+        const clash = suggestedReviewers.findIndex(r => opposedEmails.has(normEmail(r.email)) || opposedNames.has(normName(r.name)));
+        if (clash >= 0) return `Suggested reviewer ${clash + 1} is also listed as an opposed reviewer`;
+        return "";
+      }
       case 6:
-        if (!confirmPlagiarismPolicy) { toast.error("Please confirm the plagiarism policy"); return false; }
-        if (!confirmPaperAccuracy) { toast.error("Please confirm the accuracy of paper information"); return false; }
-        return true;
+        if (coverLetterFile && coverLetterFile.size > MAX_FILE_BYTES) return `The cover letter file is larger than ${MAX_FILE_MB} MB`;
+        if (coverLetterFile && !hasDocumentExtension(coverLetterFile.name)) return "The cover letter must be a PDF, DOC or DOCX file";
+        if (!confirmPlagiarismPolicy) return "Please confirm the plagiarism policy";
+        if (!confirmPaperAccuracy) return "Please confirm the accuracy of paper information";
+        return "";
       case 7:
-        if (!hasViewedProof) { toast.error("Please view the PDF proof before submitting"); return false; }
-        return true;
+        if (!hasViewedProof) return "Please view the PDF proof before submitting";
+        return "";
       default:
-        return true;
+        return "";
     }
+  };
+
+  const validateStep = (step) => {
+    const error = stepError(step);
+    if (error) toast.error(error);
+    return !error;
   };
 
   const goToStep = (step) => {
@@ -176,7 +239,20 @@ export default function SubmitPage() {
   };
 
   const handleFileUpload = (e) => {
-    const newFiles = Array.from(e.target.files).map((file, idx) => ({
+    const picked = Array.from(e.target.files || []);
+    e.target.value = ""; // allow choosing the same file again after removing it
+    const accepted = picked.filter((file) => {
+      if (!hasDocumentExtension(file.name)) {
+        toast.error(`"${file.name}" is not a PDF, DOC or DOCX file`);
+        return false;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        toast.error(`"${file.name}" is larger than ${MAX_FILE_MB} MB`);
+        return false;
+      }
+      return true;
+    });
+    const newFiles = accepted.map((file, idx) => ({
       id: Date.now() + idx,
       file,
       name: file.name,
@@ -228,9 +304,7 @@ export default function SubmitPage() {
   };
 
   const updateAuthor = (idx, field, value) => {
-    const updated = [...authors];
-    updated[idx][field] = value;
-    setAuthors(updated);
+    setAuthors(prev => prev.map((a, i) => (i === idx ? { ...a, [field]: value } : a)));
   };
 
   const removeAuthor = (idx) => {
@@ -260,8 +334,14 @@ export default function SubmitPage() {
   };
 
   const handleSubmit = async () => {
-    if (!validateStep(7)) return;
-    
+    // Re-check every step: earlier answers may have been edited since
+    for (let step = 1; step <= 7; step++) {
+      if (!validateStep(step)) {
+        if (step < 7) setCurrentStep(step);
+        return;
+      }
+    }
+
     setLoading(true);
     const formData = new FormData();
     
@@ -277,6 +357,8 @@ export default function SubmitPage() {
     formData.append("wasConferenceAccepted", wasConferenceAccepted);
     formData.append("conferenceName", conferenceName);
     formData.append("wantsReviewerRole", wantsReviewerRole);
+    // A typed cover letter is sent as text; an uploaded one as a file
+    formData.append("coverLetterText", coverLetterText.trim());
     
     // Find the main manuscript file (Main Document PDF or Word)
     const manuscriptFile = files.find(f => f.designation === "Main Document (PDF)" || f.designation === "Main Document (Word)") || files[0];
@@ -284,12 +366,8 @@ export default function SubmitPage() {
       formData.append("manuscript", manuscriptFile.file);
     }
     
-    // Handle cover letter - use uploaded file if exists, otherwise create from text
     if (coverLetterFile) {
       formData.append("coverLetter", coverLetterFile);
-    } else if (coverLetterText) {
-      const coverLetterBlob = new Blob([coverLetterText], { type: 'text/plain' });
-      formData.append("coverLetter", coverLetterBlob, "cover-letter.txt");
     }
 
     try {
@@ -297,17 +375,18 @@ export default function SubmitPage() {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/articles`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
         body: formData,
       });
 
       if (res.status === 401) {
         toast.error("Please log in to submit a paper.");
-        router.push("/login");
+        router.push("/login?from=/submit");
         return;
       }
 
       if (!res.ok) {
-        const errorData = await res.json();
+        const errorData = await res.json().catch(() => ({}));
         throw new Error(errorData.message || "Submission failed");
       }
 
@@ -405,6 +484,7 @@ export default function SubmitPage() {
                     hasViewedProof={hasViewedProof} setHasViewedProof={setHasViewedProof}
                     previewLoading={previewLoading} setPreviewLoading={setPreviewLoading}
                     wantsReviewerRole={wantsReviewerRole} setWantsReviewerRole={setWantsReviewerRole}
+                    suggestedReviewers={suggestedReviewers} opposedReviewers={opposedReviewers}
                   />
                 )}
               </div>
@@ -564,7 +644,7 @@ function Step2({ files, handleFileUpload, updateFileDesignation, removeFile }) {
         <ol className="text-sm text-amber-800 list-decimal list-inside space-y-1">
           <li>Upload your manuscript as &ldquo;Main Document (PDF)&rdquo; or &ldquo;Main Document (Word)&rdquo; as the first file.</li>
           <li>Upload additional files selecting the appropriate designation.</li>
-          <li>Maximum file size: 100MB per file.</li>
+          <li>Accepted formats: PDF, DOC, DOCX. Maximum file size: {MAX_FILE_MB} MB per file.</li>
         </ol>
       </div>
 
@@ -607,7 +687,7 @@ function Step2({ files, handleFileUpload, updateFileDesignation, removeFile }) {
       )}
 
       <div className="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center hover:border-emerald-400 transition">
-        <input type="file" id="fileUpload" multiple onChange={handleFileUpload} className="hidden" accept=".pdf,.doc,.docx,.zip" />
+        <input type="file" id="fileUpload" multiple onChange={handleFileUpload} className="hidden" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
         <label htmlFor="fileUpload" className="cursor-pointer">
           <div className="text-slate-400 mb-3">
             <svg className="w-12 h-12 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -615,7 +695,7 @@ function Step2({ files, handleFileUpload, updateFileDesignation, removeFile }) {
             </svg>
           </div>
           <p className="text-sm text-slate-600 font-medium">Click to upload files</p>
-          <p className="text-xs text-slate-500 mt-1">PDF, DOC, DOCX, ZIP up to 100MB</p>
+          <p className="text-xs text-slate-500 mt-1">PDF, DOC, DOCX up to {MAX_FILE_MB} MB</p>
         </label>
       </div>
     </div>
@@ -800,7 +880,15 @@ function Step4({ authors, addAuthor, updateAuthor, removeAuthor, moveAuthor }) {
               </div>
 
               <input type="text" placeholder="ORCID (0000-0000-0000-0000)" value={author.orcid} onChange={(e) => updateAuthor(idx, 'orcid', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
-              <input type="text" placeholder="Institution *" value={author.institution} onChange={(e) => updateAuthor(idx, 'institution', e.target.value)} className="col-span-2 px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
+              <InstitutionCombobox
+                className="col-span-2"
+                type="affiliation"
+                placeholder="Institution * (search or add)"
+                ariaLabel={`Author ${idx + 1} institution`}
+                required
+                value={author.institution}
+                onChange={(v) => updateAuthor(idx, 'institution', v)}
+              />
               <input type="text" placeholder="City" value={author.city} onChange={(e) => updateAuthor(idx, 'city', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
               <input type="text" placeholder="Country" value={author.country} onChange={(e) => updateAuthor(idx, 'country', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
             </div>
@@ -833,10 +921,10 @@ function Step5({ suggestedReviewers, setSuggestedReviewers, opposedReviewers, se
   };
 
   const updateReviewer = (type, idx, field, value) => {
-    const list = type === 'suggested' ? [...suggestedReviewers] : [...opposedReviewers];
     const setList = type === 'suggested' ? setSuggestedReviewers : setOpposedReviewers;
-    list[idx][field] = value;
-    setList(list);
+    // Phone numbers are digits only
+    const clean = field === 'phone' ? digitsOnly(value).slice(0, PHONE_MAX_DIGITS) : value;
+    setList(prev => prev.map((r, i) => (i === idx ? { ...r, [field]: clean } : r)));
   };
 
   const removeReviewer = (type, idx) => {
@@ -849,7 +937,7 @@ function Step5({ suggestedReviewers, setSuggestedReviewers, opposedReviewers, se
     <div className="space-y-8">
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6">
         <p className="text-sm text-amber-800">
-          <strong>Reviewer Requirements:</strong> You must suggest at least <strong>2 reviewers</strong>. Please provide complete details for each reviewer, including their current affiliation and area of expertise.
+          <strong>Reviewer Requirements:</strong> You must suggest at least <strong>2 different reviewers</strong>, none of them an author of this paper or on your opposed list. Give each reviewer&rsquo;s own email and phone number (digits only), a university <em>or</em> an affiliation/institution, and their area of expertise.
         </p>
       </div>
 
@@ -867,12 +955,41 @@ function Step5({ suggestedReviewers, setSuggestedReviewers, opposedReviewers, se
               <input type="text" placeholder="Designation *" value={r.designation} onChange={(e) => updateReviewer('suggested', idx, 'designation', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
               
               <input type="text" placeholder="Department *" value={r.department} onChange={(e) => updateReviewer('suggested', idx, 'department', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
-              <input type="text" placeholder="College Name *" value={r.college} onChange={(e) => updateReviewer('suggested', idx, 'college', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
-              
-              <input type="text" placeholder="University *" value={r.university} onChange={(e) => updateReviewer('suggested', idx, 'university', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
-              <input type="text" placeholder="Affiliation/Institution *" value={r.institution} onChange={(e) => updateReviewer('suggested', idx, 'institution', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
-              
-              <input type="text" placeholder="Phone Number *" value={r.phone} onChange={(e) => updateReviewer('suggested', idx, 'phone', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
+              <InstitutionCombobox
+                type="college"
+                placeholder="College Name (search or add)"
+                ariaLabel={`Reviewer ${idx + 1} college`}
+                value={r.college}
+                onChange={(v) => updateReviewer('suggested', idx, 'college', v)}
+              />
+
+              <InstitutionCombobox
+                type="university"
+                placeholder="University (or affiliation) *"
+                ariaLabel={`Reviewer ${idx + 1} university`}
+                value={r.university}
+                onChange={(v) => updateReviewer('suggested', idx, 'university', v)}
+              />
+              <InstitutionCombobox
+                type="affiliation"
+                placeholder="Affiliation/Institution (or university) *"
+                ariaLabel={`Reviewer ${idx + 1} affiliation or institution`}
+                value={r.institution}
+                onChange={(v) => updateReviewer('suggested', idx, 'institution', v)}
+              />
+
+              <input
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="off"
+                maxLength={PHONE_MAX_DIGITS}
+                placeholder={`Phone Number * (digits only, ${PHONE_MIN_DIGITS}-${PHONE_MAX_DIGITS})`}
+                aria-label={`Reviewer ${idx + 1} phone number`}
+                value={r.phone}
+                onChange={(e) => updateReviewer('suggested', idx, 'phone', e.target.value)}
+                className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm"
+              />
               <input type="email" placeholder="Email ID *" value={r.email} onChange={(e) => updateReviewer('suggested', idx, 'email', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
               
               <input type="text" placeholder="Country *" value={r.country} onChange={(e) => updateReviewer('suggested', idx, 'country', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
@@ -890,7 +1007,13 @@ function Step5({ suggestedReviewers, setSuggestedReviewers, opposedReviewers, se
              <button onClick={() => removeReviewer('opposed', idx)} className="absolute top-2 right-2 text-red-600 hover:text-red-800 text-lg leading-none">×</button>
             <input type="text" placeholder="Name" value={r.name} onChange={(e) => updateReviewer('opposed', idx, 'name', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
             <input type="email" placeholder="Email" value={r.email} onChange={(e) => updateReviewer('opposed', idx, 'email', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
-            <input type="text" placeholder="Institution" value={r.institution} onChange={(e) => updateReviewer('opposed', idx, 'institution', e.target.value)} className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm" />
+            <InstitutionCombobox
+              type="affiliation"
+              placeholder="Institution"
+              ariaLabel={`Opposed reviewer ${idx + 1} institution`}
+              value={r.institution}
+              onChange={(v) => updateReviewer('opposed', idx, 'institution', v)}
+            />
           </div>
         ))}
         <button onClick={() => addReviewer('opposed')} className="text-slate-500 text-sm font-medium hover:text-slate-700 underline decoration-slate-300 underline-offset-4">+ Add Opposed Reviewer</button>
@@ -957,7 +1080,19 @@ function Step6({
               <span className="inline-flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg text-sm text-slate-700 hover:bg-slate-50">
                 📄 1. Select File
               </span>
-              <input type="file" className="hidden" accept=".pdf,.doc,.docx" onChange={(e) => setCoverLetterFile(e.target.files[0])} />
+              <input
+                type="file"
+                className="hidden"
+                accept=".pdf,.doc,.docx"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  e.target.value = "";
+                  if (!file) return;
+                  if (!hasDocumentExtension(file.name)) { toast.error("The cover letter must be a PDF, DOC or DOCX file"); return; }
+                  if (file.size > MAX_FILE_BYTES) { toast.error(`The cover letter file is larger than ${MAX_FILE_MB} MB`); return; }
+                  setCoverLetterFile(file);
+                }}
+              />
             </label>
             {coverLetterFile && (
               <span className="flex items-center gap-2 text-sm text-emerald-600">
@@ -1111,7 +1246,7 @@ function Step7({
   wasConferenceAccepted, conferenceName, hasSupplementaryMaterials,
   confirmPlagiarismPolicy, confirmPaperAccuracy,
   goToStep, hasViewedProof, setHasViewedProof, previewLoading, setPreviewLoading,
-  wantsReviewerRole, setWantsReviewerRole
+  wantsReviewerRole, setWantsReviewerRole, suggestedReviewers, opposedReviewers
 }) {
   const [pdfUrl, setPdfUrl] = useState(null);
   const [showPdfModal, setShowPdfModal] = useState(false);
@@ -1123,31 +1258,31 @@ function Step7({
       const manuscriptFile = files.find(f => f.designation?.includes('Main Document')) || files.find(f => f.name?.endsWith('.pdf')) || files[0];
       
       if (!manuscriptFile || !manuscriptFile.file) {
-        alert('Please upload a manuscript file in Step 2 to generate a preview.');
-        setPreviewLoading(false);
+        toast.error('Please upload a manuscript file in Step 2 to generate a preview.');
         return;
       }
 
-      // Create FormData for the API call
       const formData = new FormData();
       formData.append('manuscript', manuscriptFile.file);
-      
-      // Add cover letter if exists
+      // Uploaded cover letter file, or the typed text
       if (coverLetterFile) {
         formData.append('coverLetter', coverLetterFile);
-      } else if (coverLetterText) {
-        const coverLetterBlob = new Blob([coverLetterText], { type: 'text/plain' });
-        formData.append('coverLetter', coverLetterBlob, 'cover-letter.txt');
       } else {
-        const emptyBlob = new Blob(['Cover Letter: Not Provided'], { type: 'text/plain' });
-        formData.append('coverLetter', emptyBlob, 'cover-letter.txt');
+        formData.append('coverLetterText', coverLetterText.trim() || 'Cover letter: not provided');
       }
 
+      const token = localStorage.getItem('token');
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/merge-preview`, {
         method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
         body: formData,
       });
 
+      if (response.status === 401) {
+        toast.error('Your session has expired. Please log in again.');
+        return;
+      }
       if (response.ok) {
         const blob = await response.blob();
         const pdfBlob = new Blob([blob], { type: 'application/pdf' });
@@ -1156,15 +1291,15 @@ function Step7({
         setShowPdfModal(true);
         setHasViewedProof(true);
       } else {
-        const errorText = await response.text();
-        console.error('PDF generation error:', errorText);
-        alert('Failed to generate PDF preview. Please ensure your files are valid PDF or Word documents.');
+        const data = await response.json().catch(() => ({}));
+        toast.error(data.message || 'Failed to generate PDF preview. Please ensure your files are valid PDF or Word documents.');
       }
     } catch (error) {
       console.error('Preview error:', error);
-      alert('Error generating preview: ' + error.message);
+      toast.error('Error generating preview: ' + error.message);
+    } finally {
+      setPreviewLoading(false);
     }
-    setPreviewLoading(false);
   };
 
   const closePdfModal = () => {
@@ -1225,7 +1360,18 @@ function Step7({
 
       {/* Step 5 Summary */}
       <StepSummary onEdit={goToStep} stepNum={5} stepTitle="Reviewers & Editors">
-        <Row label="Reviewers" value="See step for details" />
+        <Row label="Suggested Reviewers" value={
+          suggestedReviewers.length ? (
+            <ul className="list-disc list-inside">
+              {suggestedReviewers.map((r, i) => (
+                <li key={i}>{r.name} &mdash; {r.university || r.institution}{r.country ? `, ${r.country}` : ""}</li>
+              ))}
+            </ul>
+          ) : "None"
+        } />
+        {opposedReviewers.some(r => r.name) && (
+          <Row label="Opposed Reviewers" value={opposedReviewers.filter(r => r.name).map(r => r.name).join(", ")} />
+        )}
       </StepSummary>
 
       {/* Step 6 Summary */}
@@ -1314,7 +1460,7 @@ function Step7({
               I wish to become a reviewer for this journal.
             </span>
             <span className="text-xs text-slate-500 mt-1">
-              By checking this box, your account will be upgraded to the Reviewer role upon successful submission. (Faculty only, not eligible for students)
+              The editors will be told about your offer and may add you as a reviewer after checking your profile. (Faculty only, not eligible for students)
             </span>
           </div>
         </label>
@@ -1369,7 +1515,7 @@ function Step7({
                   <div className="w-3 h-3 rounded-full bg-emerald-400"></div>
                 </div>
                 <span className="ml-4 text-xs font-medium text-slate-500 truncate max-w-md">
-                  mc.manuscriptcentral.com/methods?DOWNLOAD=TRUE&PARAMS=...
+                  Submission proof (cover letter and manuscript)
                 </span>
               </div>
               <button 

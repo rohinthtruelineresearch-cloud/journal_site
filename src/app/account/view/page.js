@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Loader from "@/components/Loader";
 
 export default function ViewProfilePage() {
   const router = useRouter();
@@ -39,7 +40,7 @@ export default function ViewProfilePage() {
   }, [router]);
 
   if (loading) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+    return <Loader message="Loading your profile..." />;
   }
 
   if (!profileData) {

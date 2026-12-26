@@ -53,7 +53,7 @@ export default function Home() {
               >
                 Author guidelines
               </Link>
-              <span className="text-xs font-medium text-emerald-600">
+              <span className="text-xs font-medium text-emerald-700">
                 Decisions in 10-14 days - Online-first with DOI
               </span>
             </div>
@@ -85,7 +85,7 @@ export default function Home() {
         
         <div className="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-4 max-w-3xl">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-emerald-600 border border-emerald-200 shadow-sm">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-emerald-700 border border-emerald-200 shadow-sm">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
@@ -96,7 +96,7 @@ export default function Home() {
               &ldquo;AI-Driven Innovation across Science and Technology&rdquo;
             </h2>
             <p className="text-black text-base md:text-lg leading-relaxed">
-              Submit your original research by <span className="text-slate-950 font-semibold">01.06.2026</span> and benefit from a <span className="text-emerald-600 font-bold underline decoration-emerald-200 decoration-4 underline-offset-4">publication fee waiver</span>. 
+              Submit your original research by <span className="text-slate-950 font-semibold">01.06.2026</span> and benefit from a <span className="text-emerald-700 font-bold underline decoration-emerald-200 decoration-4 underline-offset-4">publication fee waiver</span>. 
               Accepted papers published with permanent DOI and global indexing.
             </p>
           </div>

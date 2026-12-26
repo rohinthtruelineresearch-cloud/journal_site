@@ -1,8 +1,22 @@
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+
+const API = process.env.NEXT_PUBLIC_API_URL;
+
+// Notification links must be pages on this site ("/author"); anything else
+// ("https://...", "//...", "javascript:...") is ignored
+const safeInternalLink = (link) =>
+  typeof link === 'string' && /^\/(?![\/\\])[^\s]*$/.test(link) ? link : null;
+
+const authHeaders = () => {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
 
 export default function NotificationBell() {
+  const router = useRouter();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
@@ -30,11 +44,11 @@ export default function NotificationBell() {
 
   const fetchUnreadCount = async () => {
     try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
+      if (!localStorage.getItem('token')) return;
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/notifications/unread-count`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch(`${API}/api/notifications/unread-count`, {
+        headers: authHeaders(),
+        credentials: 'include',
       });
 
       if (res.ok) {
@@ -49,16 +63,16 @@ export default function NotificationBell() {
   const fetchNotifications = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
+      if (!localStorage.getItem('token')) return;
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/notifications`, {
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await fetch(`${API}/api/notifications`, {
+        headers: authHeaders(),
+        credentials: 'include',
       });
 
       if (res.ok) {
         const data = await res.json();
-        setNotifications(data);
+        setNotifications(Array.isArray(data) ? data : []);
       }
     } catch (error) {
       console.error('Error fetching notifications:', error);
@@ -69,10 +83,10 @@ export default function NotificationBell() {
 
   const markAsRead = async (notificationId) => {
     try {
-      const token = localStorage.getItem('token');
-      await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/notifications/${notificationId}/read`, {
+      await fetch(`${API}/api/notifications/${encodeURIComponent(notificationId)}/read`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: authHeaders(),
+        credentials: 'include',
       });
 
       // Update local state
@@ -87,10 +101,10 @@ export default function NotificationBell() {
 
   const markAllAsRead = async () => {
     try {
-      const token = localStorage.getItem('token');
-      await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/notifications/read-all`, {
+      await fetch(`${API}/api/notifications/read-all`, {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: authHeaders(),
+        credentials: 'include',
       });
 
       // Update local state
@@ -167,7 +181,8 @@ export default function NotificationBell() {
       <button
         onClick={toggleDropdown}
         className="relative p-2 rounded-full hover:bg-white/10 transition"
-        aria-label="Notifications"
+        aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+        aria-expanded={isOpen}
       >
         <svg 
           className="w-6 h-6 text-slate-300 hover:text-white" 
@@ -226,13 +241,18 @@ export default function NotificationBell() {
               </div>
             ) : (
               notifications.map((notification) => (
-                <div
+                <button
+                  type="button"
                   key={notification._id}
                   onClick={() => {
                       if (!notification.isRead) markAsRead(notification._id);
-                      if (notification.link) window.location.href = notification.link;
+                      const link = safeInternalLink(notification.link);
+                      if (link) {
+                        setIsOpen(false);
+                        router.push(link);
+                      }
                   }}
-                  className={`flex gap-3 p-4 border-b border-slate-100 cursor-pointer transition hover:bg-slate-50 ${
+                  className={`flex w-full gap-3 p-4 text-left border-b border-slate-100 cursor-pointer transition hover:bg-slate-50 focus:outline-none focus-visible:bg-slate-100 ${
                     !notification.isRead ? 'bg-emerald-50/50' : ''
                   }`}
                 >
@@ -254,11 +274,11 @@ export default function NotificationBell() {
                     <p className="text-sm text-slate-600 line-clamp-2 mt-0.5">
                       {notification.message}
                     </p>
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="text-xs text-slate-500 mt-1">
                       {formatTime(notification.createdAt)}
                     </p>
                   </div>
-                </div>
+                </button>
               ))
             )}
           </div>

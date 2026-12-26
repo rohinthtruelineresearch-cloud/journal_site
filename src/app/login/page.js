@@ -3,6 +3,25 @@
 import { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import Loader from "@/components/Loader";
+
+// Where to go after signing in: only a path on this site ("/submit"), never another
+// site ("https://evil.example", "//evil.example", "/\\evil.example") or "javascript:".
+function safeRedirect(value) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
+    return null;
+  }
+  if (/[\u0000-\u001f\\]/.test(value)) return null;
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin !== window.location.origin) return null;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // Normalising can turn "/..//evil.example" into "//evil.example": check again
+    return path.startsWith("//") || path.startsWith("/\\") ? null : path;
+  } catch {
+    return null;
+  }
+}
 
 function LoginForm() {
   const router = useRouter();
@@ -49,10 +68,9 @@ function LoginForm() {
           localStorage.setItem("user", JSON.stringify(data));
           window.dispatchEvent(new Event("auth-change")); // Notify header
           
-          const fromQuery = searchParams.get("from");
           const fromSession = sessionStorage.getItem("redirectAfterLogin");
-          const redirectTo = fromQuery || fromSession;
-          
+          const redirectTo = safeRedirect(searchParams.get("from")) || safeRedirect(fromSession);
+
           if (fromSession) sessionStorage.removeItem("redirectAfterLogin");
 
           if (redirectTo) {
@@ -106,10 +124,9 @@ function LoginForm() {
           router.push("/reviewer");
         } else {
           // Check for redirect param or session storage
-          const fromQuery = searchParams.get("from");
           const fromSession = sessionStorage.getItem("redirectAfterLogin");
-          const redirectTo = fromQuery || fromSession;
-          
+          const redirectTo = safeRedirect(searchParams.get("from")) || safeRedirect(fromSession);
+
           if (fromSession) sessionStorage.removeItem("redirectAfterLogin");
 
           if (redirectTo) {
@@ -129,7 +146,7 @@ function LoginForm() {
   };
 
   const handleGoogleLogin = () => {
-    const from = searchParams.get("from");
+    const from = safeRedirect(searchParams.get("from"));
     if (from) {
       sessionStorage.setItem("redirectAfterLogin", from);
     }
@@ -320,7 +337,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<Loader />}>
       <LoginForm />
     </Suspense>
   );

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { currentIssue, journalInfo } from "@/data/journal";
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import Loader from "@/components/Loader";
 
 function CurrentIssueContent() {
   const searchParams = useSearchParams();
@@ -182,7 +183,7 @@ function CurrentIssueContent() {
              {/* Main Content: Article List */}
              <div className="space-y-6">
                 {loading ? (
-                  <div className="py-12 text-center text-slate-500">Loading articles...</div>
+                  <Loader compact={true} message="Loading articles..." />
                 ) : publishedArticles.length === 0 ? (
                   <div className="py-12 text-center text-slate-500 bg-slate-50 rounded italic">
                       No articles found for this issue.
@@ -308,7 +309,7 @@ function CurrentIssueContent() {
                                 </div>
 
                                 {isExpanded && (
-                                    <div className="mt-4 p-4 bg-slate-50 border-l-4 border-brand-teal text-sm text-slate-700 leading-relaxed animate-in fade-in slide-in-from-top-2 duration-300">
+                                    <div className="mt-4 p-4 bg-slate-50 border-l-4 border-brand-teal text-sm text-slate-700 leading-relaxed animate-slide-down">
                                         <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">Abstract</h4>
                                         {paper.abstract || "No abstract available for this article."}
                                     </div>
@@ -349,7 +350,7 @@ function CurrentIssueContent() {
         </div>
 
         {loading ? (
-             <div className="p-8 text-center text-slate-500">Loading archive...</div>
+             <Loader compact={true} message="Loading archive..." />
         ) : (
             sortedVolumes.map((vol) => {
                 const volIssues = volumeGroups[vol];
@@ -409,7 +410,7 @@ function CurrentIssueContent() {
 
 export default function CurrentIssuePage() {
     return (
-        <Suspense fallback={<div>Loading...</div>}>
+        <Suspense fallback={<Loader />}>
             <CurrentIssueContent />
         </Suspense>
     );

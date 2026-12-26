@@ -6,30 +6,33 @@ import Link from "next/link";
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitted(false);
-    // Logic to send reset email
+    setError("");
+    setSubmitting(true);
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/users/forgotpassword`, {
         method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ email })
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+        credentials: "include",
       });
-      
-      const data = await res.json();
-      
+      const data = await res.json().catch(() => ({}));
+
       if (res.ok) {
         setSubmitted(true);
       } else {
-        alert(data.error || "Failed to send reset email");
+        setError(data.error || data.message || "Failed to send reset email");
       }
-    } catch (err) {
-      console.error(err);
-      alert(err.message || "Something went wrong");
+    } catch {
+      setError("Something went wrong. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -65,15 +68,20 @@ export default function ForgotPasswordPage() {
               </div>
             </div>
 
+            {error && (
+              <div role="alert" className="text-center text-sm font-medium text-red-600">{error}</div>
+            )}
+
             <button
               type="submit"
-              className="flex w-full justify-center rounded-full bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-500"
+              disabled={submitting}
+              className="flex w-full justify-center rounded-full bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-500 disabled:cursor-not-allowed disabled:opacity-70"
             >
-              Send Reset Link
+              {submitting ? "Sending..." : "Send Reset Link"}
             </button>
             
             <div className="text-center">
-              <Link href="/login" className="text-sm font-medium text-emerald-600 hover:text-emerald-500">
+              <Link href="/login" className="text-sm font-medium text-emerald-700 hover:text-emerald-800">
                 Back to Login
               </Link>
             </div>
@@ -87,7 +95,7 @@ export default function ForgotPasswordPage() {
             </div>
             <h3 className="text-lg font-medium text-slate-900">Check your email</h3>
             <p className="text-sm text-slate-600">
-              We have sent a password reset link to <strong>{email}</strong>.
+              If an account exists for <strong>{email}</strong>, we have sent it a password reset link. It works for 10 minutes.
             </p>
              <Link href="/login" className="block text-sm font-bold text-slate-900 hover:underline mt-6">
                 Back to Login

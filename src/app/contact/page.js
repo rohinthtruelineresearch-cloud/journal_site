@@ -43,7 +43,7 @@ export default function ContactPage() {
             </h1>
             <p className="text-lg text-black leading-relaxed">
               We aim for rapid response. For manuscript inquiries, please include 
-              your <strong>Submission ID</strong> (e.g., AJSE-2025-0412) to help us route your request faster.
+              your <strong>Submission ID</strong> (e.g., JAIEID-2025-0412) to help us route your request faster.
             </p>
           </div>
           <div className="flex-shrink-0">
@@ -91,7 +91,7 @@ export default function ContactPage() {
               <Field label="Full Name" name="name" placeholder="John Doe" required value={formData.name} onChange={handleChange} />
               <Field label="Email Address" name="email" type="email" placeholder="john@example.com" required value={formData.email} onChange={handleChange} />
             </div>
-            <Field label="Submission ID (Optional)" name="id" placeholder="AJSE-2025-XXXX" value={formData.id} onChange={handleChange} />
+            <Field label="Submission ID (Optional)" name="id" placeholder="JAIEID-2025-XXXX" value={formData.id} onChange={handleChange} />
             <label className="block space-y-2">
               <span className="text-sm font-bold text-slate-900 uppercase tracking-wide">Detailed Message</span>
               <textarea

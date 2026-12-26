@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Loader from "@/components/Loader";
 
 const subscribeNoop = () => () => {};
 const readHasToken = () => !!localStorage.getItem("token");
@@ -17,7 +18,7 @@ export default function SubscriptionsPage() {
   }, [hasToken, router]);
 
     if (!hasToken) {
-        return <div className="flex min-h-screen items-center justify-center">Loading...</div>;
+        return <Loader />;
     }
 
   return (

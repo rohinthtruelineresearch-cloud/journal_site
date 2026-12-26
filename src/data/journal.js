@@ -1,6 +1,6 @@
 export const journalInfo = {
   title: "Journal of AI Enabled Innovation and Discovery",
-  shortTitle: "JAEID",
+  shortTitle: "JAIEID",
   issn: "Under process",
   doiPrefix: "10.66153",
   frequency: "Monthly (Twelve issues in a year)",
@@ -252,7 +252,7 @@ export const contactInfo = {
 
 export const mockSubmissions = [
   {
-    id: "AJSE-2025-0412",
+    id: "JAIEID-2025-0412",
     title: "Risk-aware Decision Layers for Mission-Critical Autonomous Vehicles",
     authors: "A. Ilyas, C. Mehta",
     status: "Under review",
@@ -260,7 +260,7 @@ export const mockSubmissions = [
     reviewer: "Dr. Irene Kovacs",
   },
   {
-    id: "AJSE-2025-0331",
+    id: "JAIEID-2025-0331",
     title: "Adaptive Microgrid Orchestration with Physics-Informed RL",
     authors: "L. Marin, E. Tan",
     status: "Revisions requested",
@@ -268,7 +268,7 @@ export const mockSubmissions = [
     reviewer: "Dr. Salim Farouk",
   },
   {
-    id: "AJSE-2025-0284",
+    id: "JAIEID-2025-0284",
     title: "Privacy-Preserving Multimodal Federated Models for Hospitals",
     authors: "D. Mensah, S. Nakahara",
     status: "Accepted",
@@ -278,9 +278,9 @@ export const mockSubmissions = [
 ];
 
 export const acceptanceEmailTemplate = {
-  subject: "AJSE Acceptance and Next Steps",
+  subject: "JAIEID Acceptance and Next Steps",
   body: [
-    "Thank you for submitting to the Aurora Journal of Systems Engineering.",
+    "Thank you for submitting to the Journal of AI Enabled Innovation and Discovery.",
     "Your manuscript has been accepted subject to final copyediting.",
     `We will mint a DOI under prefix ${journalInfo.doiPrefix} and schedule online-first publication.`,
     "Kindly complete payment via Razorpay/Stripe or request an institutional invoice.",

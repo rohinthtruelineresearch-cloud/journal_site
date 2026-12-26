@@ -3,7 +3,7 @@ import { journalInfo, editorialBoard, contactInfo } from "@/data/journal";
 
 export const metadata = {
   title: "About the Journal",
-  description: "Learn about JAEID's mission, editorial board, aims, scope, and publication ethics. An open-access journal for AI innovation.",
+  description: "Learn about JAIEID's mission, editorial board, aims, scope, and publication ethics. An open-access journal for AI innovation.",
 };
 
 export default function AboutPage() {

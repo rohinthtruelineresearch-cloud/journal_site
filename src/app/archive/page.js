@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Loader from "@/components/Loader";
 
 export default function ArchivePage() {
   const [issues, setIssues] = useState([]);
@@ -80,7 +81,7 @@ export default function ArchivePage() {
         </div>
 
         {loading ? (
-             <div className="p-8 text-center text-slate-500">Loading archive...</div>
+             <Loader compact={true} message="Loading archive..." />
         ) : (
             sortedVolumes.map((vol) => {
                 const volIssues = volumeGroups[vol];

@@ -1,74 +1,74 @@
 
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
 import { journalInfo } from "@/data/journal";
+import { ArticleJsonLd, articleSeo, highwireMeta, authorSurname } from "@/components/ArticleSEO";
 
-// Function to fetch article data (used by both metadata and page)
-async function getArticle(idArray) {
+// Published articles change rarely: rebuild each page at most every 5 minutes (ISR).
+// No pages are built ahead of time; each one is rendered on its first visit and then cached.
+export const revalidate = 300;
+export async function generateStaticParams() {
+  return [];
+}
+
+// Fetches the article once per request, shared by generateMetadata and the page
+const getArticle = cache(async (idArray) => {
   try {
-    let apiPath = '';
-    if (Array.isArray(idArray) && idArray.length === 3) {
-      apiPath = `/api/articles/by-slug/${idArray.join('/')}`;
-    } else {
-      const id = Array.isArray(idArray) ? idArray[0] : idArray;
-      apiPath = `/api/articles/${id}`;
-    }
-    
+    const parts = (Array.isArray(idArray) ? idArray : [idArray]).map((p) => encodeURIComponent(String(p)));
+    const apiPath = parts.length === 3
+      ? `/api/articles/by-slug/${parts.join("/")}`
+      : parts.length === 1 ? `/api/articles/${parts[0]}` : null;
+    if (!apiPath) return null;
+
     const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}${apiPath}`, {
-      cache: 'no-store', // Ensure fresh data
+      next: { revalidate: 300 },
     });
     if (!res.ok) return null;
-    return res.json();
+    const article = await res.json();
+    // Only published articles have public pages
+    return article && article.status === "published" ? article : null;
   } catch (error) {
     console.error("Error fetching article:", error);
     return null;
   }
-}
+});
 
 export async function generateMetadata({ params }) {
   const { id } = await params;
   const article = await getArticle(id);
 
   if (!article) {
-    return {
-      title: 'Article Not Found',
-    };
+    return { title: "Article Not Found", robots: { index: false, follow: true } };
   }
 
-  // Without a stored date, leave the date tags out rather than claiming today's date
-  const pubDate = article.publishedDate ? new Date(article.publishedDate) : null;
-  const pdfUrl = article.pdfUrl
-  ? article.pdfUrl.startsWith("http")
-    ? article.pdfUrl
-    : `${process.env.NEXT_PUBLIC_API_URL}${article.pdfUrl.startsWith("/") ? "" : "/"}${article.pdfUrl}`
-  : "";
-
-  const authorsList = Array.isArray(article.authors) 
-    ? article.authors.map(a => typeof a === 'string' ? a : `${a.firstName} ${a.lastName}`) 
-    : [article.authors];
+  const seo = articleSeo(article);
+  const description = String(article.abstract || "").replace(/\s+/g, " ").trim().slice(0, 300);
 
   return {
     title: article.title,
-    description: article.abstract,
+    description,
+    keywords: seo.keywords,
+    authors: seo.authorNames.map((name) => ({ name })),
+    alternates: { canonical: seo.canonicalPath },
     openGraph: {
       title: article.title,
-      description: article.abstract,
-      type: 'article',
-      authors: authorsList,
-      ...(pubDate && { publishedTime: pubDate.toISOString() }),
+      description,
+      type: "article",
+      url: seo.canonicalPath,
+      authors: seo.authorNames,
+      ...(seo.pubDate && { publishedTime: seo.pubDate.toISOString() }),
+      ...(seo.keywords.length && { tags: seo.keywords }),
+      images: [{ url: "/og-image.jpg", width: 1200, height: 630, alt: article.title }],
     },
-    // Google Scholar (Highwire Press) Metadata
-    other: {
-      citation_title: article.title,
-      citation_author: authorsList, // Next.js handles arrays by creating multiple tags
-      ...(pubDate && { citation_publication_date: pubDate.toISOString().split('T')[0] }), // YYYY-MM-DD
-      citation_journal_title: journalInfo.title,
-      citation_volume: article.issue?.match(/Vol (\d+)/)?.[1] || "1",
-      citation_issue: article.issue?.match(/Issue (\d+)/)?.[1] || "1",
-      citation_pdf_url: pdfUrl,
-      citation_doi: article.doi || "",
-      citation_abstract_html_url: `${process.env.NEXT_PUBLIC_SITE_URL}/article/${Array.isArray(id) ? id.join('/') : id}`,
-      citation_language: "en",
-    }
+    twitter: {
+      card: "summary_large_image",
+      title: article.title,
+      description,
+      images: ["/twitter-image.jpg"],
+    },
+    // Google Scholar (Highwire Press) tags
+    other: highwireMeta(article),
   };
 }
 
@@ -76,38 +76,33 @@ export default async function ArticlePage({ params }) {
   const { id } = await params;
   const article = await getArticle(id);
 
-  if (!article) {
-    return (
-      <div className="flex h-[50vh] flex-col items-center justify-center gap-4 text-center text-slate-900">
-        <h1 className="text-2xl font-bold">Article not found</h1>
-        <p className="text-slate-600">The requested article could not be located.</p>
-        <Link
-          href="/current-issue"
-          className="rounded-full bg-slate-900 px-6 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
-        >
-          Browse Issues
-        </Link>
-      </div>
-    );
-  }
+  // Real 404 status for unknown or unpublished articles (see src/app/not-found.js)
+  if (!article) notFound();
 
-  const pubDate = article.publishedDate ? new Date(article.publishedDate) : null;
-  const dateStr = pubDate
-    ? pubDate.toLocaleDateString("en-US", {
+  const seo = articleSeo(article);
+  const dateStr = seo.pubDate
+    ? seo.pubDate.toLocaleDateString("en-US", {
         month: "long",
         day: "numeric",
         year: "numeric",
+        timeZone: "UTC",
       })
     : "Date not available";
+  const pdfLink = seo.pdfUrl || null;
 
-  const pdfLink = article.pdfUrl
-    ? article.pdfUrl.startsWith("http")
-      ? article.pdfUrl
-      : `${process.env.NEXT_PUBLIC_API_URL}${article.pdfUrl.startsWith("/") ? "" : "/"}${article.pdfUrl}`
-    : null;
+  // "Surname, Surname. (2026). Title. JAIEID, Vol 1, Issue 1. https://doi.org/..."
+  const citationAuthors = seo.authors.map(authorSurname).filter(Boolean);
+  const citation = [
+    citationAuthors.length ? `${citationAuthors.join(", ")}.` : "",
+    `(${seo.year || "n.d."}).`,
+    `${String(article.title || "").replace(/\.$/, "")}.`,
+    `${journalInfo.shortTitle}${article.issue ? `, ${article.issue}` : ""}.`,
+    seo.doi ? `https://doi.org/${seo.doi}` : "",
+  ].filter(Boolean).join(" ");
 
   return (
     <div className="min-h-screen bg-slate-50/50 pb-20 pt-10">
+      <ArticleJsonLd article={article} />
       <div className="mx-auto max-w-[1000px] px-4 sm:px-6">
         {/* Breadcrumb */}
         <nav className="mb-8 flex items-center gap-2 text-xs font-medium text-slate-500">
@@ -169,13 +164,13 @@ export default async function ArticlePage({ params }) {
                 <div className="flex items-center gap-2">
                    <span>Published: {dateStr}</span>
                 </div>
-                 {article.doi && (
+                 {seo.doi && (
                     <>
                     <span className="h-1 w-1 rounded-full bg-slate-300"></span>
                     <div className="flex items-center gap-2">
                         <span>DOI:</span>
-                        <a href={`https://doi.org/${article.doi}`} className="text-emerald-600 hover:underline">
-                        {article.doi}
+                        <a href={`https://doi.org/${seo.doi}`} className="text-emerald-700 hover:underline normal-case">
+                        {seo.doi}
                         </a>
                     </div>
                     </>
@@ -202,20 +197,19 @@ export default async function ArticlePage({ params }) {
                 </div>
               </section>
 
-              {article.keywords && article.keywords.length > 0 && (
+              {seo.keywords.length > 0 && (
                 <section>
                   <h2 className="mb-4 text-sm font-bold uppercase tracking-widest text-slate-900">
                     Keywords
                   </h2>
                   <div className="flex flex-wrap gap-2">
-                    {article.keywords.map((k, i) => (
-                      <Link
+                    {seo.keywords.map((k, i) => (
+                      <span
                         key={i}
-                        href="#"
-                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm transition hover:bg-emerald-50 hover:text-emerald-700"
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm"
                       >
                         {k}
-                      </Link>
+                      </span>
                     ))}
                   </div>
                 </section>
@@ -236,13 +230,8 @@ export default async function ArticlePage({ params }) {
 
                <div className="mt-8 rounded-xl bg-blue-50 p-6 text-sm text-blue-900 border border-blue-100">
                    <strong>How to Cite:</strong>
-                   <p className="mt-2 font-mono text-xs select-all bg-white p-3 rounded border border-blue-100">
-                       {Array.isArray(article.authors) 
-                            ? article.authors.map(a => typeof a === 'string' ? a.split(' ')[1] : a.lastName).join(', ') + '. ' 
-                            : 'Authors. '}
-                       ({new Date(dateStr).getFullYear()}). {article.title}. 
-                       <em>{journalInfo.shortTitle}</em>, {article.issue}. 
-                       {article.doi ? `https://doi.org/${article.doi}` : ''}
+                   <p className="mt-2 font-mono text-xs select-all bg-white p-3 rounded border border-blue-100 break-words">
+                       {citation}
                    </p>
                </div>
             </div>
@@ -304,7 +293,7 @@ export default async function ArticlePage({ params }) {
                <div className="rounded-2xl border border-slate-100 bg-white p-5 text-center">
                    <h3 className="mb-1 text-sm font-bold text-slate-900">{journalInfo.shortTitle}</h3>
                    <div className="text-xs text-slate-500 mb-3">{journalInfo.issn}</div>
-                   <Link href="/about" className="text-xs font-bold text-emerald-600 hover:underline">About the Journal</Link>
+                   <Link href="/about" className="text-xs font-bold text-emerald-700 hover:underline">About the Journal</Link>
                </div>
             </div>
           </div>

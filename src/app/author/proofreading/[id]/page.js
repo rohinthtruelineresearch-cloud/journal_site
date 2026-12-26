@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import AuthorHeader from "@/components/author/AuthorHeader";
+import Loader from "@/components/Loader";
 import {
   ProofStatusBadge,
   ProofSummary,
@@ -381,7 +382,7 @@ function ProofreadingContent() {
 
 export default function ProofreadingPage() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<Loader />}>
       <ProofreadingContent />
     </Suspense>
   );

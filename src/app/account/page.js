@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import Loader from "@/components/Loader";
 
 export default function AccountPage() {
   const router = useRouter();
@@ -117,7 +118,7 @@ export default function AccountPage() {
   };
 
   if (loading) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+    return <Loader message="Loading your account..." />;
   }
 
   return (

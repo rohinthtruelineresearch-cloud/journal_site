@@ -1,5 +1,5 @@
 // Served at /robots.txt. (Cloudflare may add its own AI-crawler rules above these.)
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com').replace(/\/+$/, '')
 
 export default function robots() {
   return {
@@ -13,6 +13,7 @@ export default function robots() {
           '/author/',
           '/reviewer/',
           '/reset-password/',
+          '/forgot-password',
           '/login',
           '/register',
           '/subscriptions',
@@ -20,5 +21,6 @@ export default function robots() {
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,
+    host: siteUrl,
   }
 }

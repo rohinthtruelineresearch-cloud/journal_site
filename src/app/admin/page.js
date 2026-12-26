@@ -1376,7 +1376,9 @@ export default function AdminPage() {
                     <div className="absolute -inset-1 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-400 opacity-25 blur transition group-hover:opacity-50"></div>
                     <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
                         <img 
-                            src={`${process.env.NEXT_PUBLIC_API_URL}/uploads/${currentPoster.imageUrl}`} 
+                            src={/^https?:\/\//i.test(currentPoster.imageUrl)
+                                ? currentPoster.imageUrl
+                                : fileUrl(currentPoster.imageUrl.replace(/^\/?(uploads\/)?/, 'uploads/'))}
                             alt="Active Poster" 
                             className="h-32 w-48 object-cover"
                         />
@@ -1897,9 +1899,8 @@ export default function AdminPage() {
           </div>
 
           {inquiriesLoading && inquiries.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20">
-              <Loader />
-              <p className="mt-4 text-slate-500 italic">Loading inquiries...</p>
+            <div className="py-10">
+              <Loader compact={true} message="Loading inquiries..." />
             </div>
           ) : inquiries.length === 0 ? (
             <div className="text-center py-20 rounded-2xl border-2 border-dashed border-slate-100 bg-slate-50">
@@ -2432,7 +2433,7 @@ export default function AdminPage() {
                   
                   {currentArticle.coverLetterUrl ? (
                     <a 
-                      href={currentArticle.coverLetterUrl.startsWith('http') ? currentArticle.coverLetterUrl : `${process.env.NEXT_PUBLIC_API_URL}/${currentArticle.coverLetterUrl}`} 
+                      href={fileUrl(currentArticle.coverLetterUrl)} 
                       target="_blank" 
                       rel="noopener noreferrer"
                       className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 hover:bg-slate-50"
@@ -2442,8 +2443,14 @@ export default function AdminPage() {
                       </svg>
                       View Cover Letter
                     </a>
-                  ) : (
+                  ) : currentArticle.coverLetterText ? null : (
                     <p className="text-sm text-slate-500">No cover letter uploaded</p>
+                  )}
+                  {currentArticle.coverLetterText && (
+                    <details className="rounded-lg border border-slate-200 p-3">
+                      <summary className="cursor-pointer text-sm font-semibold text-slate-700">Cover letter (typed by the author)</summary>
+                      <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{currentArticle.coverLetterText}</p>
+                    </details>
                   )}
                 </div>
 

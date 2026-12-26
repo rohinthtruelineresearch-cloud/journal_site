@@ -1,102 +1,148 @@
-import Head from 'next/head';
+// Search-engine and Google Scholar data for a published article (server components only).
+//
+//   articleSeo(article)       -> { canonicalPath, pdfUrl, doi, authors, ... } shared values
+//   highwireMeta(article)     -> Highwire Press "citation_*" tags for generateMetadata().other
+//   <ArticleJsonLd article /> -> Schema.org ScholarlyArticle JSON-LD
+import { journalInfo } from "@/data/journal";
 
-/**
- * ArticleSEO Component
- * Adds Google Scholar meta tags and Schema.org structured data for academic articles
- */
-export function ArticleSEO({ article }) {
-  if (!article) return null;
+const SITE_URL = () => (process.env.NEXT_PUBLIC_SITE_URL || "https://www.jaieid.com").replace(/\/+$/, "");
+const API_URL = () => (process.env.NEXT_PUBLIC_API_URL || "https://api.jaeid.trueline.dpdns.org").replace(/\/+$/, "");
 
-  const authors = Array.isArray(article.authors) 
-    ? article.authors.map(a => typeof a === 'string' ? a : `${a.firstName} ${a.lastName}`)
-    : [];
+// A DOI is "10.<registrant>/<suffix>"; anything else is not linked to doi.org
+export const isValidDoi = (doi) => typeof doi === "string" && /^10\.\d{4,9}\/\S+$/.test(doi.trim());
 
-  const publishDate = article.publishedDate 
-    ? new Date(article.publishedDate).toISOString().split('T')[0]
-    : new Date().toISOString().split('T')[0];
+const authorName = (a) => (typeof a === "string" ? a.trim() : [a?.firstName, a?.lastName].filter(Boolean).join(" ").trim());
 
-  // Extract volume and issue from article.issue string (e.g., "Vol 1, Issue 2")
-  const volumeMatch = article.issue?.match(/Vol (\d+)/);
-  const issueMatch = article.issue?.match(/Issue (\d+)/);
-  const volume = volumeMatch ? volumeMatch[1] : '1';
-  const issue = issueMatch ? issueMatch[1] : '1';
+// Surname for citations: the stored last name, otherwise the last word of the full name
+export const authorSurname = (a) => {
+  if (typeof a === "string") {
+    const parts = a.trim().split(/\s+/);
+    return parts[parts.length - 1] || "";
+  }
+  return (a?.lastName || authorName(a).split(/\s+/).pop() || "").trim();
+};
 
-  // Schema.org structured data
-  const schemaData = {
+const absoluteFileUrl = (url) => {
+  if (!url) return "";
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${API_URL()}${url.startsWith("/") ? "" : "/"}${url}`;
+};
+
+export function articleSeo(article) {
+  const volume = article.issue?.match(/Vol\s*(\d+)/i)?.[1] || null;
+  const issue = article.issue?.match(/Issue\s*(\d+)/i)?.[1] || null;
+  const canonicalPath = article.articleNumber && volume && issue
+    ? `/article/volume${volume}/issue${issue}/article${article.articleNumber}`
+    : `/article/${article._id}`;
+  const pubDate = article.publishedDate ? new Date(article.publishedDate) : null;
+  const validDate = pubDate && !Number.isNaN(pubDate.getTime()) ? pubDate : null;
+  const authors = (Array.isArray(article.authors) ? article.authors : [])
+    .slice()
+    .sort((a, b) => (a?.order || 0) - (b?.order || 0))
+    .filter((a) => authorName(a));
+  return {
+    volume,
+    issue,
+    canonicalPath,
+    canonicalUrl: `${SITE_URL()}${canonicalPath}`,
+    pdfUrl: absoluteFileUrl(article.pdfUrl),
+    doi: isValidDoi(article.doi) ? article.doi.trim() : null,
+    pubDate: validDate,
+    year: validDate ? validDate.getFullYear() : null,
+    authors,
+    authorNames: authors.map(authorName),
+    keywords: (article.keywords || []).map((k) => String(k).trim()).filter(Boolean),
+  };
+}
+
+// Highwire Press tags (read by Google Scholar). Arrays become one tag per value.
+export function highwireMeta(article) {
+  const seo = articleSeo(article);
+  const tags = {
+    citation_title: article.title,
+    citation_author: seo.authorNames,
+    citation_journal_title: journalInfo.title,
+    citation_journal_abbrev: journalInfo.shortTitle,
+    citation_publisher: "Trueline Publisher",
+    citation_language: "en",
+    citation_abstract_html_url: seo.canonicalUrl,
+  };
+  if (seo.pubDate) {
+    // Google Scholar expects YYYY/MM/DD
+    const d = seo.pubDate;
+    tags.citation_publication_date = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}`;
+  }
+  if (seo.volume) tags.citation_volume = seo.volume;
+  if (seo.issue) tags.citation_issue = seo.issue;
+  if (article.articleNumber) tags.citation_firstpage = String(article.articleNumber);
+  if (seo.pdfUrl) tags.citation_pdf_url = seo.pdfUrl;
+  if (seo.doi) tags.citation_doi = seo.doi;
+  if (seo.keywords.length) tags.citation_keywords = seo.keywords.join("; ");
+  if (/^\d{4}-\d{3}[\dX]$/.test(journalInfo.issn)) tags.citation_issn = journalInfo.issn;
+  return tags;
+}
+
+export function scholarlyArticleJsonLd(article) {
+  const seo = articleSeo(article);
+  const site = SITE_URL();
+  return {
     "@context": "https://schema.org",
     "@type": "ScholarlyArticle",
-    "headline": article.title,
-    "abstract": article.abstract,
-    "author": authors.map((authorName) => ({
+    "@id": seo.canonicalUrl,
+    url: seo.canonicalUrl,
+    mainEntityOfPage: seo.canonicalUrl,
+    headline: String(article.title || "").slice(0, 110),
+    name: article.title,
+    abstract: article.abstract,
+    description: String(article.abstract || "").slice(0, 300),
+    inLanguage: "en",
+    isAccessibleForFree: true,
+    license: "https://creativecommons.org/licenses/by/4.0/",
+    ...(seo.pubDate && { datePublished: seo.pubDate.toISOString() }),
+    ...(article.updatedAt && { dateModified: new Date(article.updatedAt).toISOString() }),
+    author: seo.authors.map((a) => ({
       "@type": "Person",
-      "name": authorName
+      name: authorName(a),
+      ...(typeof a === "object" && a.institution && { affiliation: { "@type": "Organization", name: a.institution } }),
+      ...(typeof a === "object" && a.orcid && { sameAs: `https://orcid.org/${a.orcid}` }),
     })),
-    "datePublished": publishDate,
-    "publisher": {
+    ...(seo.keywords.length && { keywords: seo.keywords.join(", ") }),
+    ...(seo.doi && {
+      identifier: { "@type": "PropertyValue", propertyID: "DOI", value: seo.doi },
+      sameAs: `https://doi.org/${seo.doi}`,
+    }),
+    ...(seo.pdfUrl && {
+      encoding: { "@type": "MediaObject", encodingFormat: "application/pdf", contentUrl: seo.pdfUrl },
+    }),
+    publisher: {
       "@type": "Organization",
-      "name": "Journal of AI Enabled Innovation and Discovery",
-      "logo": {
-        "@type": "ImageObject",
-        "url": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/logo.png`
-      }
+      name: "Trueline Publisher",
+      logo: { "@type": "ImageObject", url: `${site}/logo.png`, width: 512, height: 512 },
     },
-    "isPartOf": {
+    image: `${site}/og-image.jpg`,
+    isPartOf: {
       "@type": "PublicationIssue",
-      "issueNumber": issue,
-      "volumeNumber": volume,
-      "isPartOf": {
-        "@type": "Periodical",
-        "name": "Journal of AI Enabled Innovation and Discovery",
-        "issn": "Under process"
-      }
+      ...(seo.issue && { issueNumber: seo.issue }),
+      isPartOf: {
+        "@type": ["PublicationVolume", "Periodical"],
+        name: journalInfo.title,
+        alternateName: journalInfo.shortTitle,
+        ...(seo.volume && { volumeNumber: seo.volume }),
+        url: site,
+      },
     },
-    "url": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/current-issue?volume=${volume}&issue=${issue}`,
-    ...(article.doi && { "identifier": article.doi }),
-    ...(article.keywords && { "keywords": article.keywords.join(", ") }),
-    ...(article.pdfUrl && { "encoding": {
-      "@type": "MediaObject",
-      "encodingFormat": "application/pdf",
-      "contentUrl": article.pdfUrl
-    }})
   };
+}
 
+// JSON inside <script> must not be able to close the tag
+const safeJson = (data) => JSON.stringify(data).replace(/</g, "\\u003c");
+
+export function ArticleJsonLd({ article }) {
+  if (!article) return null;
   return (
-    <>
-      <Head>
-        {/* Google Scholar Meta Tags */}
-        <meta name="citation_title" content={article.title} />
-        {authors.map((author, idx) => (
-          <meta key={idx} name="citation_author" content={author} />
-        ))}
-        <meta name="citation_publication_date" content={publishDate} />
-        <meta name="citation_journal_title" content="Journal of AI Enabled Innovation and Discovery" />
-        <meta name="citation_volume" content={volume} />
-        <meta name="citation_issue" content={issue} />
-        {article.doi && <meta name="citation_doi" content={article.doi} />}
-        {article.pdfUrl && <meta name="citation_pdf_url" content={article.pdfUrl} />}
-        <meta name="citation_issn" content="Under process" />
-        {article.abstract && <meta name="citation_abstract" content={article.abstract} />}
-        {article.keywords && article.keywords.map((keyword, idx) => (
-          <meta key={idx} name="citation_keywords" content={keyword} />
-        ))}
-        
-        {/* Dublin Core Meta Tags (additional academic metadata) */}
-        <meta name="DC.title" content={article.title} />
-        {authors.map((author, idx) => (
-          <meta key={idx} name="DC.creator" content={author} />
-        ))}
-        <meta name="DC.date" content={publishDate} />
-        <meta name="DC.type" content="Text.Article" />
-        <meta name="DC.format" content="text/html" />
-        <meta name="DC.language" content="en" />
-        <meta name="DC.publisher" content="Journal of AI Enabled Innovation and Discovery" />
-      </Head>
-      
-      {/* Schema.org JSON-LD */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaData) }}
-      />
-    </>
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: safeJson(scholarlyArticleJsonLd(article)) }}
+    />
   );
 }

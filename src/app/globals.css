@@ -3,8 +3,9 @@
 :root {
   --ink: #0b1531;
   --muted: #4b5563;
-  --accent: #10b981;
-  --accent-strong: #059669;
+  /* emerald-700 / emerald-800: readable on white (contrast 5.5:1 and 7.6:1) */
+  --accent: #047857;
+  --accent-strong: #065f46;
   --brand-green: #10b981;
   --surface: #f7f9fb;
   --panel: #ffffff;
@@ -31,13 +32,60 @@ body {
   letter-spacing: -0.01em;
 }
 
-a {
-  color: var(--accent);
-  transition: color 150ms ease;
+/* In the base layer so Tailwind utilities (text-white, text-slate-700, ...) on links win */
+@layer base {
+  a {
+    color: var(--accent);
+    transition: color 150ms ease;
+  }
+
+  a:hover {
+    color: var(--accent-strong);
+  }
 }
 
-a:hover {
-  color: var(--accent-strong);
+/* ---- Animations ----
+   Tailwind v4 has no enter-animation utilities without the tailwindcss-animate
+   plugin (not installed), so the site's own animation classes are defined here. */
+@keyframes jaieid-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes jaieid-zoom-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes jaieid-slide-down {
+  from { opacity: 0; transform: translateY(-0.5rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in { animation: jaieid-fade-in 300ms ease-out both; }
+.animate-zoom-in { animation: jaieid-zoom-in 300ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-slide-down { animation: jaieid-slide-down 250ms ease-out both; }
+
+/* Branded loading screen (src/app/loading.js): pure CSS, works before any JavaScript */
+@keyframes jaieid-dot {
+  0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+  40% { transform: scale(1); opacity: 1; }
+}
+.jaieid-loader-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  background: #059669;
+  animation: jaieid-dot 1.2s ease-in-out infinite both;
+}
+.jaieid-loader-dot:nth-child(2) { animation-delay: 0.15s; }
+.jaieid-loader-dot:nth-child(3) { animation-delay: 0.3s; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .jaieid-loader-dot { animation: none; opacity: 1; transform: none; }
 }
 
 ::selection {

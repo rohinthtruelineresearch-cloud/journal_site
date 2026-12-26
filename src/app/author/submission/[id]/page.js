@@ -6,6 +6,7 @@ import AuthorHeader from "@/components/author/AuthorHeader";
 import Link from "next/link";
 import RevisionBadge, { fileUrl, revisionLabel } from "@/components/RevisionBadge";
 import { latestProof } from "@/components/Proofreading";
+import Loader from "@/components/Loader";
 
 const authorName = (author) =>
   typeof author === "string"
@@ -390,7 +391,7 @@ function SubmissionDetailsContent() {
 
 export default function SubmissionDetailsPage() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<Loader />}>
       <SubmissionDetailsContent />
     </Suspense>
   );

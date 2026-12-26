@@ -7,7 +7,7 @@ export function OrganizationSchema() {
     "@context": "https://schema.org",
     "@type": "Organization",
     "name": "Journal of AI Enabled Innovation and Discovery",
-    "alternateName": "JAEID",
+    "alternateName": "JAIEID",
     "url": process.env.NEXT_PUBLIC_SITE_URL || "https://www.jaieid.com",
     "logo": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/logo.png`,
     "description": "Open access peer-reviewed journal publishing cutting-edge research in artificial intelligence, machine learning, and AI-driven innovation.",
@@ -21,7 +21,7 @@ export function OrganizationSchema() {
       // Add your social media profiles here
       // "https://twitter.com/JAEID_Journal",
       // "https://linkedin.com/company/jaeid",
-      // "https://www.researchgate.net/journal/JAEID"
+      // "https://www.researchgate.net/journal/JAIEID"
     ],
     "publishingPrinciples": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/about#policies`
   };
@@ -43,7 +43,7 @@ export function WebsiteSchema() {
     "@context": "https://schema.org",
     "@type": "WebSite",
     "name": "Journal of AI Enabled Innovation and Discovery",
-    "alternateName": "JAEID",
+    "alternateName": "JAIEID",
     "url": process.env.NEXT_PUBLIC_SITE_URL || "https://www.jaieid.com",
     "potentialAction": {
       "@type": "SearchAction",
@@ -72,12 +72,12 @@ export function PeriodicalSchema() {
     "@context": "https://schema.org",
     "@type": "Periodical",
     "name": "Journal of AI Enabled Innovation and Discovery",
-    "alternateName": "JAEID",
+    "alternateName": "JAIEID",
     "issn": "Under process",
     "url": process.env.NEXT_PUBLIC_SITE_URL || "https://www.jaieid.com",
     "publisher": {
       "@type": "Organization",
-      "name": "JAEID Publishing",
+      "name": "JAIEID Publishing",
       "logo": {
         "@type": "ImageObject",
         "url": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/logo.png`
