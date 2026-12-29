@@ -1,140 +1,93 @@
-"use client";
-
-import { useState, useEffect } from "react";
 import Link from "next/link";
-import Loader from "@/components/Loader";
+import { journalInfo } from "@/data/journal";
+import { pageMetadata } from "@/lib/seo";
+import { getIssues, issuePath, formatMonthYear, jsonLd, SITE_URL } from "@/lib/publicData";
 
-export default function ArchivePage() {
-  const [issues, setIssues] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [expandedVolume, setExpandedVolume] = useState(null);
+// Rendered on the server and rebuilt at most every 5 minutes, so every issue link is in the HTML
+export const revalidate = 300;
 
-  useEffect(() => {
-    const fetchIssues = async () => {
-      try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/issues`);
-        if (!res.ok) throw new Error("Failed to fetch issues");
-        const data = await res.json();
-        setIssues(data);
-        
-        // Default expand the first volume if available
-        if (data.length > 0) {
-            setExpandedVolume(data[0].volume);
-        }
-      } catch (error) {
-        console.error("Error fetching issues:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
+export const metadata = pageMetadata({
+  title: "Archive: All Volumes and Issues",
+  description: `Browse every published volume and issue of the ${journalInfo.title} (${journalInfo.shortTitle}), an open access, peer-reviewed AI research journal.`,
+  path: "/archive",
+});
 
-    fetchIssues();
-  }, []);
+export default async function ArchivePage() {
+  const issues = await getIssues();
 
-  // Group issues by Volume
-  const volumeGroups = issues.reduce((acc, issue) => {
-    const vol = issue.volume;
-    if (!acc[vol]) {
-      acc[vol] = [];
-    }
-    acc[vol].push(issue);
-    return acc;
-  }, {});
+  // Group issues by volume, newest volume first
+  const volumes = [];
+  for (const issue of issues || []) {
+    let group = volumes.find((v) => v.volume === issue.volume);
+    if (!group) volumes.push((group = { volume: issue.volume, issues: [] }));
+    group.issues.push(issue);
+  }
 
-  // Get sorted volume numbers (descending)
-  const sortedVolumes = Object.keys(volumeGroups).map(Number).sort((a, b) => b - a);
-
-  const toggleVolume = (vol) => {
-    setExpandedVolume(expandedVolume === vol ? null : vol);
+  const breadcrumbs = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+      { "@type": "ListItem", position: 2, name: "Archive", item: `${SITE_URL}/archive` },
+    ],
   };
 
   return (
     <div className="space-y-8">
-      {/* Header */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbs) }} />
+
       <div>
-          <h2 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-            List of issues from Journal of AI Enabled Innovation and Discovery
-          </h2>
-        <p className="mt-2 text-slate-600">
-          Browse the list of issues and latest articles.
-        </p>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+          List of issues from {journalInfo.title}
+        </h1>
+        <p className="mt-2 text-slate-600">Browse the list of issues and latest articles.</p>
       </div>
 
-      {/* Tabs */}
-      <div className="flex border-b border-slate-200 bg-slate-50">
-        <button className="relative border-t-4 border-blue-900 bg-blue-900 px-8 py-4 text-sm font-bold text-white">
-          All issues
-          <div className="absolute bottom-[-8px] left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 bg-blue-900"></div>
-        </button>
-        <button className="px-8 py-4 text-sm font-bold text-slate-600 hover:text-slate-900">
-          Special issues &gt;
-        </button>
-      </div>
-
-      {/* Accordion List */}
       <div className="rounded-sm border border-slate-200">
-        {/* Latest Articles Link (Static) */}
         <div className="border-b border-slate-100 bg-slate-50/50 p-4">
-             <Link href="/current-issue" className="text-sm font-bold text-blue-900 hover:underline">
-                 Latest articles
-             </Link>
+          <Link href="/current-issue" className="text-sm font-bold text-blue-900 hover:underline">
+            Latest articles
+          </Link>
         </div>
 
-        {loading ? (
-             <Loader compact={true} message="Loading archive..." />
+        {issues === null ? (
+          <p className="p-6 text-sm text-slate-600">The archive could not be loaded. Please try again shortly.</p>
+        ) : volumes.length === 0 ? (
+          <p className="p-6 text-sm text-slate-600">No issues have been published yet.</p>
         ) : (
-            sortedVolumes.map((vol) => {
-                const volIssues = volumeGroups[vol];
-                const year = new Date(volIssues[0].publicationDate).getFullYear();
-                const isExpanded = expandedVolume === vol;
-
-                return (
-                    <div key={vol} className="border-b border-slate-200 last:border-0">
-                        {/* Volume Header */}
-                        <button 
-                            onClick={() => toggleVolume(vol)}
-                            className={`flex w-full items-center justify-between px-4 py-4 text-left transition hover:bg-slate-50 ${isExpanded ? 'bg-blue-50/30' : ''}`}
-                        >
-                            <span className="text-sm font-bold text-blue-900">
-                                Volume {vol} {year}
-                            </span>
-                            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white">
-                                {isExpanded ? (
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
-                                        <path fillRule="evenodd" d="M3 10a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd" />
-                                    </svg>
-                                ) : (
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
-                                        <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
-                                    </svg>
-                                )}
-                            </span>
-                        </button>
-
-                        {/* Issues List (Expanded) */}
-                        {isExpanded && (
-                            <div className="bg-white">
-                                {volIssues.map((issue) => (
-                                    <div key={issue._id} className="border-t border-slate-100 px-4 py-3 pl-8">
-                                        <Link href={`/current-issue?volume=${issue.volume}&issue=${issue.issue}`} className="group flex items-center gap-3">
-                                            <div className="text-sm font-bold text-blue-900 group-hover:underline">
-                                                Issue {issue.issue}
-                                            </div>
-                                            <div className="text-xs text-slate-300">|</div>
-                                            <div className="text-sm text-slate-900">
-                                                {new Date(issue.publicationDate).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-                                            </div>
-                                        </Link>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                );
-            })
+          volumes.map((group, index) => {
+            const year = new Date(group.issues[0].publicationDate).getUTCFullYear();
+            return (
+              // <details> opens and closes without JavaScript, and its links are always in the HTML
+              <details key={group.volume} open={index === 0} className="group border-b border-slate-200 last:border-0">
+                <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-4 text-left transition hover:bg-slate-50 group-open:bg-blue-50/30 [&::-webkit-details-marker]:hidden">
+                  <h2 className="text-sm font-bold text-blue-900">
+                    Volume {group.volume}{Number.isFinite(year) ? ` (${year})` : ""}
+                  </h2>
+                  <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-sm leading-none text-white">
+                    <span className="group-open:hidden">+</span>
+                    <span className="hidden group-open:inline">&minus;</span>
+                  </span>
+                </summary>
+                <ul className="bg-white">
+                  {group.issues.map((issue) => (
+                    <li key={issue._id || `${issue.volume}-${issue.issue}`} className="border-t border-slate-100 px-4 py-3 pl-8">
+                      <Link href={issuePath(issue.volume, issue.issue)} className="group/link flex flex-wrap items-center gap-3">
+                        <span className="text-sm font-bold text-blue-900 group-hover/link:underline">
+                          Volume {issue.volume}, Issue {issue.issue}
+                          {issue.title ? `: ${issue.title}` : ""}
+                        </span>
+                        <span className="text-xs text-slate-300" aria-hidden="true">|</span>
+                        <span className="text-sm text-slate-900">{formatMonthYear(issue.publicationDate)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })
         )}
       </div>
     </div>
   );
 }
-

@@ -1,147 +1,108 @@
-/**
- * OrganizationSchema Component
- * Adds Schema.org structured data for the journal organization
- */
-export function OrganizationSchema() {
-  const schemaData = {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    "name": "Journal of AI Enabled Innovation and Discovery",
-    "alternateName": "JAIEID",
-    "url": process.env.NEXT_PUBLIC_SITE_URL || "https://www.jaieid.com",
-    "logo": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/logo.png`,
-    "description": "Open access peer-reviewed journal publishing cutting-edge research in artificial intelligence, machine learning, and AI-driven innovation.",
-    "contactPoint": {
-      "@type": "ContactPoint",
-      "contactType": "Editorial Office",
-      "email": "info.truelineresearch@gmail.com",
-      "availableLanguage": "English"
-    },
-    "sameAs": [
-      // Add your social media profiles here
-      // "https://twitter.com/JAEID_Journal",
-      // "https://linkedin.com/company/jaeid",
-      // "https://www.researchgate.net/journal/JAIEID"
-    ],
-    "publishingPrinciples": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/about#policies`
-  };
+// Schema.org structured data shared by every page (rendered in the root layout).
+// The journal, its publisher and the website are linked by "@id", so search engines read
+// them as one connected description instead of three unrelated ones.
+import { journalInfo, contactInfo } from "@/data/journal";
 
+const SITE = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.jaieid.com").replace(/\/+$/, "");
+const JOURNAL_ID = `${SITE}/#journal`;
+const PUBLISHER_ID = `${SITE}/#publisher`;
+const WEBSITE_ID = `${SITE}/#website`;
+
+// An ISSN is "1234-567X"; the placeholder "Under process" is left out
+const hasIssn = /^\d{4}-\d{3}[\dX]$/.test(journalInfo.issn || "");
+
+const DESCRIPTION =
+  "Open access peer-reviewed journal publishing cutting-edge research in artificial intelligence, machine learning, and AI-driven innovation.";
+
+// "<" escaped so no text can close the <script> tag
+const toJson = (data) => JSON.stringify(data).replace(/</g, "\\u003c");
+
+function JsonLd({ data }) {
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: toJson(data) }} />;
+}
+
+export function SiteSchema() {
   return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaData) }}
+    <JsonLd
+      data={{
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": PUBLISHER_ID,
+            name: contactInfo.publisher,
+            url: SITE,
+            logo: { "@type": "ImageObject", url: `${SITE}/logo.png`, width: 512, height: 512 },
+            contactPoint: {
+              "@type": "ContactPoint",
+              contactType: "editorial office",
+              email: contactInfo.email,
+              availableLanguage: "English",
+            },
+            address: { "@type": "PostalAddress", streetAddress: contactInfo.address, addressCountry: "IN" },
+          },
+          {
+            "@type": "Periodical",
+            "@id": JOURNAL_ID,
+            name: journalInfo.title,
+            alternateName: journalInfo.shortTitle,
+            url: SITE,
+            description: DESCRIPTION,
+            inLanguage: "en",
+            isAccessibleForFree: true,
+            image: `${SITE}/logo.png`,
+            ...(hasIssn && { issn: journalInfo.issn }),
+            publisher: { "@id": PUBLISHER_ID },
+            publishingPrinciples: `${SITE}/about#policies`,
+            about: ["Artificial intelligence", "Machine learning", "Deep learning"],
+          },
+          {
+            "@type": "WebSite",
+            "@id": WEBSITE_ID,
+            name: journalInfo.title,
+            alternateName: journalInfo.shortTitle,
+            url: SITE,
+            inLanguage: "en",
+            publisher: { "@id": PUBLISHER_ID },
+            about: { "@id": JOURNAL_ID },
+          },
+        ],
+      }}
     />
   );
 }
 
-/**
- * WebsiteSchema Component
- * Adds Schema.org structured data for the website
- */
-export function WebsiteSchema() {
-  const schemaData = {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "Journal of AI Enabled Innovation and Discovery",
-    "alternateName": "JAIEID",
-    "url": process.env.NEXT_PUBLIC_SITE_URL || "https://www.jaieid.com",
-    "potentialAction": {
-      "@type": "SearchAction",
-      "target": {
-        "@type": "EntryPoint",
-        "urlTemplate": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/search?q={search_term_string}`
-      },
-      "query-input": "required name=search_term_string"
-    }
-  };
-
-  return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaData) }}
-    />
-  );
-}
-
-/**
- * PeriodicalSchema Component
- * Adds Schema.org structured data for the journal as a periodical
- */
-export function PeriodicalSchema() {
-  const schemaData = {
-    "@context": "https://schema.org",
-    "@type": "Periodical",
-    "name": "Journal of AI Enabled Innovation and Discovery",
-    "alternateName": "JAIEID",
-    "issn": "Under process",
-    "url": process.env.NEXT_PUBLIC_SITE_URL || "https://www.jaieid.com",
-    "publisher": {
-      "@type": "Organization",
-      "name": "JAIEID Publishing",
-      "logo": {
-        "@type": "ImageObject",
-        "url": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/logo.png`
-      }
-    },
-    "description": "Open access peer-reviewed journal publishing cutting-edge research in artificial intelligence, machine learning, and AI-driven innovation. Monthly publication.",
-    "inLanguage": "en",
-    "publicationPrinciples": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}/about#policies`
-  };
-
-  return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaData) }}
-    />
-  );
-}
-
-/**
- * BreadcrumbSchema Component
- * Adds breadcrumb structured data
- */
+// Breadcrumb trail, e.g. [{ name: "Home", url: "/" }, { name: "Archive", url: "/archive" }]
 export function BreadcrumbSchema({ items }) {
-  const schemaData = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "itemListElement": items.map((item, index) => ({
-      "@type": "ListItem",
-      "position": index + 1,
-      "name": item.name,
-      "item": `${process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com'}${item.url}`
-    }))
-  };
-
   return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaData) }}
+    <JsonLd
+      data={{
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: items.map((item, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          name: item.name,
+          item: `${SITE}${item.url}`,
+        })),
+      }}
     />
   );
 }
 
-/**
- * FAQSchema Component
- * Adds FAQ structured data for rich snippets
- */
+// Questions and answers, for pages that show them as visible text
 export function FAQSchema({ faqs }) {
-  const schemaData = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "mainEntity": faqs.map(faq => ({
-      "@type": "Question",
-      "name": faq.question,
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": faq.answer
-      }
-    }))
-  };
-
   return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaData) }}
+    <JsonLd
+      data={{
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: faqs.map((faq) => ({
+          "@type": "Question",
+          name: faq.question,
+          acceptedAnswer: { "@type": "Answer", text: faq.answer },
+        })),
+      }}
     />
   );
 }

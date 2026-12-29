@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { journalInfo } from "@/data/journal";
 import { ArticleJsonLd, articleSeo, highwireMeta, authorSurname } from "@/components/ArticleSEO";
+import { BreadcrumbSchema } from "@/components/SchemaOrg";
 
 // Published articles change rarely: rebuild each page at most every 5 minutes (ISR).
 // No pages are built ahead of time; each one is rendered on its first visit and then cached.
@@ -100,20 +101,32 @@ export default async function ArticlePage({ params }) {
     seo.doi ? `https://doi.org/${seo.doi}` : "",
   ].filter(Boolean).join(" ");
 
+  // Breadcrumb: Home / Volume 1, Issue 2 / Article title
+  const issueHref = seo.volume && seo.issue
+    ? `/current-issue?volume=${seo.volume}&issue=${seo.issue}`
+    : "/archive";
+  const issueLabel = seo.volume && seo.issue ? `Volume ${seo.volume}, Issue ${seo.issue}` : "Archive";
+  const breadcrumbs = [
+    { name: "Home", url: "/" },
+    { name: issueLabel, url: issueHref },
+    { name: String(article.title || "Article"), url: seo.canonicalPath },
+  ];
+
   return (
     <div className="min-h-screen bg-slate-50/50 pb-20 pt-10">
       <ArticleJsonLd article={article} />
       <div className="mx-auto max-w-[1000px] px-4 sm:px-6">
         {/* Breadcrumb */}
-        <nav className="mb-8 flex items-center gap-2 text-xs font-medium text-slate-500">
+        <BreadcrumbSchema items={breadcrumbs} />
+        <nav aria-label="Breadcrumb" className="mb-8 flex items-center gap-2 text-xs font-medium text-slate-500">
           <Link href="/" className="hover:text-emerald-700">
             Home
           </Link>
-          <span>/</span>
-          <Link href="/current-issue" className="hover:text-emerald-700">
-            Issues
+          <span aria-hidden="true">/</span>
+          <Link href={issueHref} className="hover:text-emerald-700">
+            {issueLabel}
           </Link>
-          <span>/</span>
+          <span aria-hidden="true">/</span>
           <span className="max-w-[200px] truncate text-slate-900">
             {article.title}
           </span>

@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { journalInfo, editorialBoard, contactInfo } from "@/data/journal";
 
-export const metadata = {
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
   title: "About the Journal",
   description: "Learn about JAIEID's mission, editorial board, aims, scope, and publication ethics. An open-access journal for AI innovation.",
-};
+  path: "/about",
+});
 
 export default function AboutPage() {
   return (

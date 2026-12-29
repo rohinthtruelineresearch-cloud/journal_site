@@ -5,10 +5,13 @@ import {
   submissionGuidelines,
 } from "@/data/journal";
 
-export const metadata = {
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
   title: "Author Guidelines",
   description: "Detailed submission standards, manuscript formatting, peer review process, and publication policies for authors submitting to JAIEID.",
-};
+  path: "/guidelines",
+});
 
 export default function GuidelinesPage() {
   return (

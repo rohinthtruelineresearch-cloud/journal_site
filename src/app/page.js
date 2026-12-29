@@ -1,5 +1,17 @@
 import Link from "next/link";
 import { editorialBoard, journalInfo } from "@/data/journal";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = {
+  ...pageMetadata({
+    title: "Journal of AI Enabled Innovation and Discovery",
+    description:
+      "JAIEID is an open access, double-blind peer-reviewed journal for research in artificial intelligence, machine learning and deep learning, with DOI assignment and decisions in 10-14 days.",
+    path: "/",
+  }),
+  // The home page uses the full title, without the "| JAIEID" ending added to other pages
+  title: { absolute: "Journal of AI Enabled Innovation and Discovery (JAIEID) | Open Access AI Research Journal" },
+};
 
 function StatCard({ title, value }) {
   return (

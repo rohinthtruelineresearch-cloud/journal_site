@@ -3,7 +3,7 @@ import "./globals.css";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { Toaster } from "react-hot-toast";
-import { OrganizationSchema, WebsiteSchema, PeriodicalSchema } from "@/components/SchemaOrg";
+import { SiteSchema } from "@/components/SchemaOrg";
 
 const sans = Manrope({
   subsets: ["latin"],
@@ -117,9 +117,7 @@ export default function RootLayout({ children }) {
         className={`${sans.variable} ${serif.variable} bg-slate-50 text-slate-900 antialiased`}
       >
         {/* Schema.org Structured Data */}
-        <OrganizationSchema />
-        <WebsiteSchema />
-        <PeriodicalSchema />
+        <SiteSchema />
         
         <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-emerald-50 text-slate-900">
           <div className="pointer-events-none fixed inset-x-10 top-24 z-0 h-72 rounded-full bg-[radial-gradient(circle_at_center,_rgba(16,185,129,0.16),_transparent_55%)] blur-3xl" />

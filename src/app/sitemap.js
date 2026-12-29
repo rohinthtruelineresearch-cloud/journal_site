@@ -1,80 +1,46 @@
 // Served at /sitemap.xml for https://www.jaieid.com. Rebuilt at most once an hour.
+import { SITE_URL, getIssues, getPublishedArticles, articlePath, issuePath } from "@/lib/publicData";
+
 export const revalidate = 3600;
 
-export default async function sitemap() {
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.jaieid.com').replace(/\/+$/, '');
-  // The live API keeps its original host name
-  const apiUrl = (process.env.NEXT_PUBLIC_API_URL || 'https://api.jaeid.trueline.dpdns.org').replace(/\/+$/, '');
+const validDate = (value) => {
+  const d = value ? new Date(value) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : undefined;
+};
 
-  // Static routes
-  const staticRoutes = [
-    '',
-    '/about',
-    '/archive',
-    '/contact',
-    '/current-issue',
-    '/guidelines',
-    '/submit',
-  ].map((route) => ({
-    url: `${baseUrl}${route}`,
-    lastModified: new Date(),
-    changeFrequency: route === '' || route === '/current-issue' ? 'weekly' : 'monthly',
-    priority: route === '' ? 1 : 0.8,
+const newest = (dates) => dates.filter(Boolean).sort((a, b) => b - a)[0];
+
+export default async function sitemap() {
+  const [issues, articles] = await Promise.all([getIssues(), getPublishedArticles()]);
+
+  const articleRoutes = (articles || []).map((article) => ({
+    url: `${SITE_URL}${articlePath(article)}`,
+    lastModified: validDate(article.updatedAt) || validDate(article.publishedDate),
+    changeFrequency: "monthly",
+    priority: 0.8,
   }));
 
-  try {
-    // Fetch issues for dynamic sitemap generation
-    const response = await fetch(`${apiUrl}/api/issues`, { 
-      next: { revalidate: 3600 },
-    });
-    
-    if (!response.ok) {
-      console.error('Failed to fetch issues for sitemap');
-      return staticRoutes;
-    }
+  const issueRoutes = (issues || []).map((issue) => ({
+    // "&amp;": sitemap.xml is XML, and Next.js writes this value into it without escaping
+    url: `${SITE_URL}${issuePath(issue.volume, issue.issue).replace("&", "&amp;")}`,
+    lastModified: validDate(issue.updatedAt) || validDate(issue.publicationDate),
+    changeFrequency: "weekly",
+    priority: 0.7,
+  }));
 
-    const issues = await response.json();
+  // Pages that list articles changed when the newest article or issue did
+  const latestContent = newest([...articleRoutes, ...issueRoutes].map((r) => r.lastModified));
 
-    // Issue routes
-    const issueRoutes = Array.isArray(issues) ? issues.map((issue) => ({
-      // "&amp;": sitemap.xml is XML, and Next.js writes this value into it without escaping
-      url: `${baseUrl}/current-issue?volume=${issue.volume}&amp;issue=${issue.issue}`,
-      lastModified: new Date(issue.publicationDate || new Date()),
-      changeFrequency: 'weekly',
-      priority: 0.7,
-    })) : [];
+  // Pages whose text rarely changes carry no date: a date that is always "today" is ignored
+  const staticRoutes = [
+    { path: "", priority: 1, changeFrequency: "weekly", lastModified: latestContent },
+    { path: "/current-issue", priority: 0.9, changeFrequency: "weekly", lastModified: latestContent },
+    { path: "/archive", priority: 0.8, changeFrequency: "weekly", lastModified: latestContent },
+    { path: "/about", priority: 0.6, changeFrequency: "monthly" },
+    { path: "/guidelines", priority: 0.7, changeFrequency: "monthly" },
+    { path: "/submit", priority: 0.7, changeFrequency: "monthly" },
+    { path: "/contact", priority: 0.5, changeFrequency: "yearly" },
+  ].map(({ path, ...rest }) => ({ url: `${SITE_URL}${path || "/"}`, ...rest }));
 
-    // Fetch published articles for individual article URLs
-    const articlesResponse = await fetch(`${apiUrl}/api/articles`, {
-      next: { revalidate: 3600 },
-    });
-
-    let articleRoutes = [];
-    if (articlesResponse.ok) {
-      const articles = await articlesResponse.json();
-      articleRoutes = Array.isArray(articles) 
-        ? articles
-            .filter(article => article.status === 'published')
-            .map((article) => {
-              const volumeMatch = article.issue?.match(/Vol (\d+)/);
-              const issueMatch = article.issue?.match(/Issue (\d+)/);
-              const volume = volumeMatch ? volumeMatch[1] : '1';
-              const issue = issueMatch ? issueMatch[1] : '1';
-              const slug = article.articleNumber ? `volume${volume}/issue${issue}/article${article.articleNumber}` : article._id;
-              
-              return {
-                url: `${baseUrl}/article/${slug}`,
-                lastModified: new Date(article.publishedDate || article.updatedAt || new Date()),
-                changeFrequency: 'monthly',
-                priority: 0.6,
-              };
-            })
-        : [];
-    }
-
-    return [...staticRoutes, ...issueRoutes, ...articleRoutes];
-  } catch (error) {
-    console.error('Error generating sitemap:', error);
-    return staticRoutes;
-  }
+  return [...staticRoutes, ...issueRoutes, ...articleRoutes];
 }

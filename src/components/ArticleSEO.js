@@ -116,12 +116,14 @@ export function scholarlyArticleJsonLd(article) {
     }),
     publisher: {
       "@type": "Organization",
+      "@id": `${site}/#publisher`,
       name: "Trueline Publisher",
       logo: { "@type": "ImageObject", url: `${site}/logo.png`, width: 512, height: 512 },
     },
     image: `${site}/og-image.jpg`,
     isPartOf: {
       "@type": "PublicationIssue",
+      ...(seo.volume && seo.issue && { "@id": `${site}/current-issue?volume=${seo.volume}&issue=${seo.issue}` }),
       ...(seo.issue && { issueNumber: seo.issue }),
       isPartOf: {
         "@type": ["PublicationVolume", "Periodical"],
