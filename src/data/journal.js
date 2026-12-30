@@ -173,6 +173,34 @@ export const editorialBoard = [
     profileUrl: "",
     photo: "/editors/dejesus.jpg",
   },
+  {
+    name: "Dr. Annamalai Alagappan",
+    shortName: "Dr. A. Alagappan",
+    role: "Associate Editor",
+    boardTitle: "Editorial Board Member",
+    subject: "Computer Science",
+    section: "Computer Science",
+    designation: "Associate Professor of Computer Science",
+    department: "Computer Science Program, Department of Mathematics and Computer Science",
+    institution: "Southwest Minnesota State University",
+    location: "Marshall, Minnesota, USA",
+    affiliation: "Computer Science Program, Department of Mathematics and Computer Science, Southwest Minnesota State University, USA",
+    // Personal email and phone are intentionally not stored here: this file is sent to every visitor's browser
+    focus: "Cyber Security, Artificial Intelligence, IoT",
+    expertise: [
+      "Cyber Security",
+      "Artificial Intelligence",
+      "Internet of Things (IoT)",
+      "Networking",
+      "Image Processing",
+    ],
+    // Pending from the editor:
+    orcid: "",
+    scholarUrl: "",
+    scopusId: "",
+    profileUrl: "",
+    photo: "/editors/alagappan.jpg",
+  },
 ];
 
 export const reviewerPool = [
