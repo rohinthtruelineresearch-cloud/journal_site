@@ -196,10 +196,35 @@ export const editorialBoard = [
     ],
     // Pending from the editor:
     orcid: "",
-    scholarUrl: "",
+    scholarUrl: "https://scholar.google.com/citations?user=lEiKabcAAAAJ&hl=en",
     scopusId: "",
-    profileUrl: "",
+    profileUrl: "https://www.smsu.edu/directory/profiles/annamalai-alagappan.html",
     photo: "/editors/alagappan.jpg",
+  },
+  {
+    name: "Dr. M. Fariz Fadillah Mardianto",
+    shortName: "Dr. M. F. F. Mardianto",
+    role: "Associate Editor",
+    boardTitle: "Editorial Board Member",
+    subject: "Statistics and Data Science",
+    section: "Mathematics and Statistics",
+    designation: "",
+    department: "Statistics Study Program, Department of Mathematics, Faculty of Science and Technology",
+    institution: "Universitas Airlangga",
+    location: "Surabaya, Indonesia",
+    affiliation: "Statistics Study Program, Department of Mathematics, Faculty of Science and Technology, Universitas Airlangga, Surabaya, Indonesia",
+    // Personal email and phone are intentionally not stored here: this file is sent to every visitor's browser
+    focus: "Statistics, Data Science, Computer Science",
+    expertise: [
+      "Statistics",
+      "Data Science",
+      "Computer Science",
+    ],
+    orcid: "0009-0003-0385-5514",
+    scholarUrl: "https://scholar.google.com/citations?user=JUyjwuUAAAAJ&hl=id",
+    scopusId: "57210910247",
+    profileUrl: "",
+    photo: "", // to be provided
   },
 ];
 

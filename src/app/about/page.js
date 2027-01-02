@@ -183,7 +183,7 @@ export default function AboutPage() {
                               <span className="font-semibold">{m.boardTitle || m.role}</span>
                               {m.subject && <> – {m.subject}</>}
                             </div>
-                            {m.designation && <div>{m.designation}, {m.department}</div>}
+                            {(m.designation || m.department) && <div>{[m.designation, m.department].filter(Boolean).join(", ")}</div>}
                             {m.affiliation && <div><span className="font-semibold">Affiliation:</span> {m.affiliation}</div>}
                             {m.expertise?.length > 0 && (
                               <div><span className="font-semibold">Expertise:</span> {m.expertise.join(" · ")}</div>
@@ -197,6 +197,7 @@ export default function AboutPage() {
                             <div className="flex flex-wrap gap-3 text-xs font-semibold">
                               {m.orcid && <a href={`https://orcid.org/${m.orcid}`} target="_blank" rel="noopener noreferrer" className="text-sky-700 hover:underline">ORCID: {m.orcid}</a>}
                               {m.scholarUrl && <a href={m.scholarUrl} target="_blank" rel="noopener noreferrer" className="text-sky-700 hover:underline">Google Scholar</a>}
+                              {/^\d+$/.test(m.scopusId || "") && <a href={`https://www.scopus.com/authid/detail.uri?authorId=${m.scopusId}`} target="_blank" rel="noopener noreferrer" className="text-sky-700 hover:underline">Scopus: {m.scopusId}</a>}
                               {m.profileUrl && <a href={m.profileUrl} target="_blank" rel="noopener noreferrer" className="text-sky-700 hover:underline">Institutional profile</a>}
                             </div>
                           </div>
