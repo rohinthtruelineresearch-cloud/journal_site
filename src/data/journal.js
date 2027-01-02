@@ -88,7 +88,7 @@ export const journalInfo = {
     ],
     copyright: "Authors retain copyright. Articles published under Creative Commons licenses with proper attribution required.",
     openAccess: "Gold Open Access (USD 100) or Subscription-based (No publication fee).",
-    launchOffer: "Full waiver for all papers submitted until 01.06.2026. Accepted papers will be published free of cost."
+    launchOffer: "Full waiver for all papers submitted until 30.06.2027. Accepted papers will be published free of cost."
   },
 };
 

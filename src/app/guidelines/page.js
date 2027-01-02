@@ -50,7 +50,7 @@ export default function GuidelinesPage() {
           <div>
             <h3 className="text-lg font-bold text-emerald-900">Inaugural Issue Launch Offer!</h3>
             <p className="text-emerald-700">
-              Waiver for all papers submitted before <strong>01.06.2026</strong>. 
+              Waiver for all papers submitted before <strong>30.06.2027</strong>. 
               Accepted papers will be published completely <strong>FREE of cost</strong>.
             </p>
           </div>

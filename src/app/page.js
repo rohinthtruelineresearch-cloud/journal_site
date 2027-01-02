@@ -109,7 +109,7 @@ export default function Home() {
               &ldquo;AI-Driven Innovation across Science and Technology&rdquo;
             </h2>
             <p className="text-black text-base md:text-lg leading-relaxed">
-              Submit your original research by <span className="text-slate-950 font-semibold">01.06.2026</span> and benefit from a <span className="text-emerald-700 font-bold underline decoration-emerald-200 decoration-4 underline-offset-4">publication fee waiver</span>. 
+              Submit your original research by <span className="text-slate-950 font-semibold">30.06.2027</span> and benefit from a <span className="text-emerald-700 font-bold underline decoration-emerald-200 decoration-4 underline-offset-4">publication fee waiver</span>. 
               Accepted papers are published open access with a permanent DOI.
             </p>
           </div>
