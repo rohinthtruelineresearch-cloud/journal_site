@@ -75,7 +75,7 @@ export default async function ArchivePage() {
                       <Link href={issuePath(issue.volume, issue.issue)} className="group/link flex flex-wrap items-center gap-3">
                         <span className="text-sm font-bold text-blue-900 group-hover/link:underline">
                           Volume {issue.volume}, Issue {issue.issue}
-                          {issue.title ? `: ${issue.title}` : ""}
+                          {issue.title && issue.title !== `Volume ${issue.volume}, Issue ${issue.issue}` ? `: ${issue.title}` : ""}
                         </span>
                         <span className="text-xs text-slate-300" aria-hidden="true">|</span>
                         <span className="text-sm text-slate-900">{formatMonthYear(issue.publicationDate)}</span>

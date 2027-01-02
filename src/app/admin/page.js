@@ -10,6 +10,7 @@ import {
 } from "@/data/journal";
 import Loader from "@/components/Loader";
 import PosterNotification from "@/components/PosterNotification";
+import IssueManager from "./IssueManager";
 import RevisionBadge, { fileUrl } from "@/components/RevisionBadge";
 import {
   BodyPortal,
@@ -1402,6 +1403,9 @@ export default function AdminPage() {
             )}
         </div>
       </section>
+
+      {/* Issues: edit publication dates, titles and descriptions */}
+      <IssueManager articles={articles} onSaved={fetchArticles} notify={setToast} />
 
       {!showInquiries ? (
         <>

@@ -39,8 +39,10 @@ async function loadIssue(searchParams) {
   const index = asked
     ? issues.findIndex((i) => i.volume === volume && i.issue === number)
     : 0;
-  const issue = issues[index];
-  if (!issue) return asked ? { missing: true } : { empty: true };
+  const found = issues[index];
+  if (!found) return asked ? { missing: true } : { empty: true };
+  // A title that only repeats the numbers ("Volume 1, Issue 1") is not shown
+  const issue = found.title === `Volume ${found.volume}, Issue ${found.issue}` ? { ...found, title: "" } : found;
 
   return {
     issue,
