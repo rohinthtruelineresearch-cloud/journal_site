@@ -75,7 +75,8 @@ export default function Home() {
               <StatCard title="DOI Prefix" value={journalInfo.doiPrefix} />
               <StatCard title="Scope" value="Systems / AI / Infrastructure" />
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-700">Indexing (planned):</span>
               {journalInfo.indexingBadges.map((badge) => (
                 <span
                   key={badge}
@@ -109,7 +110,7 @@ export default function Home() {
             </h2>
             <p className="text-black text-base md:text-lg leading-relaxed">
               Submit your original research by <span className="text-slate-950 font-semibold">01.06.2026</span> and benefit from a <span className="text-emerald-700 font-bold underline decoration-emerald-200 decoration-4 underline-offset-4">publication fee waiver</span>. 
-              Accepted papers published with permanent DOI and global indexing.
+              Accepted papers are published open access with a permanent DOI.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4 shrink-0">

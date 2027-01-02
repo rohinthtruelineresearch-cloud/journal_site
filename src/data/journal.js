@@ -263,7 +263,7 @@ export const submissionGuidelines = {
     includes: [
       "Open Access publication",
       "Permanent DOI assignment",
-      "Global discoverability and indexing",
+      "Article metadata registered with Crossref for discoverability",
     ],
     waiver: "Full or partial waivers available for students and authors from low-income backgrounds. Requests accepted after acceptance.",
   },

@@ -307,10 +307,12 @@ export default function AboutPage() {
       {/* Indexing & Recognition */}
       <section className="rounded-2xl sm:rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 md:p-8 lg:p-10 shadow-[0_18px_60px_-50px_rgba(15,23,42,0.5)]">
         <h2 className="text-xl sm:text-2xl font-semibold text-slate-900">
-          Indexing & Recognition
+          Indexing
         </h2>
         <p className="mt-1.5 sm:mt-2 text-sm sm:text-base text-black">
-          Our journal is indexed and recognized by leading academic databases and services.
+          JAIEID is a new journal and is not yet indexed in these databases. We are working towards
+          inclusion in the services below and will update this page as each one is confirmed.
+          Every published article already has a permanent DOI.
         </p>
 
         <div className="mt-4 sm:mt-5 md:mt-6 flex flex-wrap gap-2 sm:gap-3">
