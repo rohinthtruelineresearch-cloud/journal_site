@@ -224,7 +224,7 @@ export const editorialBoard = [
     scholarUrl: "https://scholar.google.com/citations?user=JUyjwuUAAAAJ&hl=id",
     scopusId: "57210910247",
     profileUrl: "",
-    photo: "", // to be provided
+    photo: "/editors/mardianto.jpg",
   },
 ];
 
